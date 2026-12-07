@@ -17,7 +17,7 @@ export function renderReadout(model) {
   $('map-note').hidden = Math.abs(model.shift(base, plan) - 1) < 0.005;
 
   if (!planDiffers()) {
-    $('summary').innerHTML = '<p class="verdict">Drag the dot or move a slider to see what to adjust, or pick a goal on the right.</p>';
+    $('summary').innerHTML = '<p class="verdict">Drag the dot or move a slider to see what to adjust, or pick a goal.</p>';
   } else {
     const extraction = Math.abs(c.dEy) < 0.05 ? 'the <em>same extraction</em>' : `<em>${signed(c.dEy)}% extraction</em>`;
     const brew = Math.abs(strength) < 1 ? 'the same strength' : `a brew about ${Math.abs(strength).toFixed(0)}% ${strength > 0 ? 'stronger' : 'weaker'}`;

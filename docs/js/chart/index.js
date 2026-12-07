@@ -1,5 +1,5 @@
 /** The extraction map: SVG rendering (pure string builders, testable without a browser) and the DOM glue. */
-import { G0, G1, T0, T1, layout } from './geometry.js';
+import { G0, G1, T0, T1, layout, clampGrind } from './geometry.js';
 import { buildStatic } from './static.js';
 import { buildOverlay } from './overlay.js';
 
@@ -47,6 +47,16 @@ export function createChart(svg, host) {
     };
   }
 
+  /** Is the pointer close enough to the plan dot to grab it with a finger? */
+  function nearPlan(clientX, clientY, radius = 32) {
+    if (!last) return false;
+    const r = svg.getBoundingClientRect();
+    const L = layout(r.width, r.height);
+    const { model, base, plan } = last;
+    const x = L.x(clampGrind(plan.grind * model.shift(base, plan)));
+    return Math.hypot(clientX - r.left - x, clientY - r.top - L.y(plan.temp)) <= radius;
+  }
+
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => last && render(last)).observe(host);
-  return { render, pick };
+  return { render, pick, nearPlan };
 }

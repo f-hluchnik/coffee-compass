@@ -120,18 +120,19 @@ function axes(L, narrow, clickUm) {
   let s = `<rect class="plot-frame" x="${fmt(xL)}" y="${fmt(top)}" width="${fmt(L.plotW)}" height="${fmt(L.plotH)}"/>`;
 
   for (let g = G0; g <= G1; g += narrow ? 200 : 100) s += text('tick', L.x(g), bottom + 20, 'middle', g);
-  s += text('tick tick-unit', xL - 20, bottom + 20, 'end', 'µm');
+  s += text('tick tick-unit', xL - (L.compact ? 9 : 20), bottom + 20, 'end', 'µm');
   if (clickUm) {
     const every = narrow ? 10 : 5;
     for (let c = Math.ceil(G0 / clickUm / every) * every; c * clickUm <= G1; c += every) {
       s += text('tick tick-click', L.x(c * clickUm), bottom + 36, 'middle', c);
     }
-    s += text('tick tick-click tick-unit', xL - 20, bottom + 36, 'end', 'clicks');
+    s += text('tick tick-click tick-unit', xL - (L.compact ? 9 : 20), bottom + 36, 'end', 'clicks');
   }
   for (let t = T0; t <= T1; t += 5) s += text('tick', xL - 10, L.y(t), 'end', `${t}°`);
 
   const note = clickUm && !narrow ? '  ·  clicks = Comandante C40' : '';
   s += text('axis-title', xL + L.plotW / 2, L.h - 6, 'middle', `grind size: finer ← → coarser${note}`);
-  s += `<text class="axis-title" transform="translate(13,${fmt(top + L.plotH / 2)}) rotate(-90)" text-anchor="middle">water temperature (°C)</text>`;
+  // On a phone the degree signs on the ticks say enough; the rotated title would cost plot width.
+  if (!L.compact) s += `<text class="axis-title" transform="translate(13,${fmt(top + L.plotH / 2)}) rotate(-90)" text-anchor="middle">water temperature (°C)</text>`;
   return s;
 }
