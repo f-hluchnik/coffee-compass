@@ -70,3 +70,12 @@ test('pixel ↔ data conversion round-trips', () => {
   const L = layout(900, 620);
   assert.ok(Math.abs(L.g(L.x(620)) - 620) < 1e-9 && Math.abs(L.t(L.y(93.5)) - 93.5) < 1e-9);
 });
+
+test('a phone-sized map gives the plot more room and uses smaller marks and shorter labels', () => {
+  assert.ok(layout(372, 372).plotW / 372 > 0.8);
+  assert.doesNotMatch(buildStatic(372, 372, ctx()), /water temperature/);
+  const small = buildOverlay(372, 372, ctx()), big = buildOverlay(900, 620, ctx());
+  const radius = (svg) => Number(/class="plan-dot" [^>]*r="(\d+)"/.exec(svg)[1]);
+  assert.ok(radius(small) < radius(big));
+  assert.doesNotMatch(small, /as current/);
+});

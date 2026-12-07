@@ -29,17 +29,26 @@ export function buildOverlay(w, h, { model, base, plan, preview = null, grindTag
   const [bx, by] = [L.x(base.grind), L.y(base.temp)];
   const [px, py] = [L.x(clampGrind(planGrind)), L.y(plan.temp)];
   let s = '';
+  // On a small map labels run into each other: try a few heights and take the first free one.
+  const taken = [];
+  const block = (x, y, rx, ry = rx) => taken.push([x - rx, y - ry, x + rx, y + ry]);
+  const free = (x, y, half) => !taken.some(([l, t, r, b]) => x + half > l && x - half < r && y + 3 > t && y - 9 < b);
+  const label = (text, x, y, cls, shifts = [0, 14, -14, 28, -28, 42, -42]) => {
+    if (!L.compact) return tag(text, x, y, cls);
+    const half = halfWidth(text);
+    const at = shifts.map((d) => clampY(y + d)).find((v) => free(x, v, half)) ?? y;
+    taken.push([x - half, at - 9, x + half, at + 3]);
+    return tag(text, x, at, cls);
+  };
+  block(bx, by, 8);
+  block(px, py, 8);
+  // Smaller marks on a small map, so they do not hide the field underneath.
+  const R = L.compact
+    ? { comp: 4, preview: 5, base: 7, halo: 11, plan: 5 }
+    : { comp: 5, preview: 7, base: 9, halo: 15, plan: 7 };
 
   // Same extraction as the current brew.
   s += `<g clip-path="url(#plot-clip)"><path class="iso-keep" d="${contourPath(L, model, base, eyBase)}"/></g>`;
-  for (let g = 960; g >= 520; g -= 20) {
-    const t = model.solve.temp({ ...base, grind: g }, eyBase);
-    if (t > T0 + 2 && t < T1 - 2) {
-      const text = 'same extraction as current';
-      s += tag(text, clampX(L.x(g), halfWidth(text)), L.y(t) - 9, 'iso-tag');
-      break;
-    }
-  }
 
   // What to change in the plan (grind, or temperature) to get back to that extraction.
   if (!sameRecipe(base, plan)) {
@@ -47,16 +56,16 @@ export function buildOverlay(w, h, { model, base, plan, preview = null, grindTag
     if (lineGrind >= G0 && lineGrind <= G1) {
       const text = `grind ${grindTag(lineGrind / k)}`;
       s += `<path class="comp-link" d="M${fmt(px)},${fmt(py)}L${fmt(L.x(lineGrind))},${fmt(py)}"/>`
-        + `<circle class="comp-dot" cx="${fmt(L.x(lineGrind))}" cy="${fmt(py)}" r="5"/>`
-        + tag(text, clampX(L.x(lineGrind), halfWidth(text)), clampY(py + (py < by ? 20 : -12)), 'comp-tag');
+        + `<circle class="comp-dot" cx="${fmt(L.x(lineGrind))}" cy="${fmt(py)}" r="${R.comp}"/>`
+        + label(text, clampX(L.x(lineGrind), halfWidth(text)), clampY(py + (py < by ? 20 : -12)), 'comp-tag');
     }
     const lineTemp = model.solve.temp({ ...base, grind: planGrind }, eyBase);
     if (lineTemp >= T0 && lineTemp <= T1) {
       const ty = L.y(lineTemp);
       const text = `${Math.round(lineTemp)} °C`;
       s += `<path class="comp-link" d="M${fmt(px)},${fmt(py)}L${fmt(px)},${fmt(ty)}"/>`
-        + `<circle class="comp-dot" cx="${fmt(px)}" cy="${fmt(ty)}" r="5"/>`
-        + tag(text, clampX(px + 34, halfWidth(text)), clampY(ty + (ty < py ? -10 : 18)), 'comp-tag');
+        + `<circle class="comp-dot" cx="${fmt(px)}" cy="${fmt(ty)}" r="${R.comp}"/>`
+        + label(text, clampX(px + 34, halfWidth(text)), clampY(ty + (ty < py ? -10 : 18)), 'comp-tag');
     }
   }
 
@@ -65,17 +74,26 @@ export function buildOverlay(w, h, { model, base, plan, preview = null, grindTag
     const [qx, qy] = [L.x(clampGrind(preview.grind * model.shift(base, preview))), L.y(preview.temp)];
     s += `<path class="preview" d="M${fmt(bx)},${fmt(by)}L${fmt(qx)},${fmt(qy)}"/>`
       + `<path class="preview-head" d="${arrowHead(qx, qy, Math.atan2(qy - by, qx - bx))}"/>`
-      + `<circle class="preview-dot" cx="${fmt(qx)}" cy="${fmt(qy)}" r="7"/>`;
+      + `<circle class="preview-dot" cx="${fmt(qx)}" cy="${fmt(qy)}" r="${R.preview}"/>`;
   }
 
   // The current brew and the plan.
-  s += `<circle class="base-ring" cx="${fmt(bx)}" cy="${fmt(by)}" r="9"><title>Your current brew</title></circle>`
-    + tag('current', bx, clampY(by + 24), 'base-tag');
-  s += `<circle class="plan-halo" cx="${fmt(px)}" cy="${fmt(py)}" r="15"/>`
-    + `<circle class="plan-dot" cx="${fmt(px)}" cy="${fmt(py)}" r="7"><title>Plan</title></circle>`;
+  s += `<circle class="base-ring" cx="${fmt(bx)}" cy="${fmt(by)}" r="${R.base}"><title>Your current brew</title></circle>`
+    + label('current', bx, clampY(by + 24), 'base-tag', [0, -38, 14, -52]);
+  s += `<circle class="plan-halo" cx="${fmt(px)}" cy="${fmt(py)}" r="${R.halo}"/>`
+    + `<circle class="plan-dot" cx="${fmt(px)}" cy="${fmt(py)}" r="${R.plan}"><title>Plan</title></circle>`;
   if (Math.abs(k - 1) > 0.005) {
     const text = `≈ grind ${grindTag(planGrind)}`;
-    s += tag(text, clampX(px, halfWidth(text)), clampY(py + 26), 'equiv-tag');
+    s += label(text, clampX(px, halfWidth(text)), clampY(py + 26), 'equiv-tag');
+  }
+  // Last, so that it gives way to the labels about the brew. Lower on a small map, clear of the "balanced" zone label.
+  for (let g = 960; g >= 520; g -= 20) {
+    const t = model.solve.temp({ ...base, grind: g }, eyBase);
+    if (t > T0 + 2 && t < T1 - (L.compact ? 3.5 : 2)) {
+      const text = L.compact ? 'same extraction' : 'same extraction as current';
+      s += label(text, clampX(L.x(g), halfWidth(text)), L.y(t) - 9, 'iso-tag');
+      break;
+    }
   }
   return s;
 }

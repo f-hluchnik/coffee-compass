@@ -2,6 +2,9 @@
 import { RANGE } from '../model.js';
 
 export const PAD = { top: 14, right: 18, bottom: 62, left: 52 };
+/** On a phone every pixel of margin is taken from the data. */
+export const PAD_COMPACT = { top: 10, right: 14, bottom: 56, left: 46 };
+export const isCompact = (w) => w < 520;
 export const [G0, G1] = RANGE.grind;
 export const [T0, T1] = RANGE.temp;
 
@@ -11,14 +14,16 @@ export const fmt = (v) => (Number.isFinite(v) ? v.toFixed(1) : '0');
 
 /** Pixel ↔ data conversion for a map of the given size. */
 export function layout(w, h) {
-  const plotW = Math.max(10, w - PAD.left - PAD.right);
-  const plotH = Math.max(10, h - PAD.top - PAD.bottom);
+  const compact = isCompact(w);
+  const pad = compact ? PAD_COMPACT : PAD;
+  const plotW = Math.max(10, w - pad.left - pad.right);
+  const plotH = Math.max(10, h - pad.top - pad.bottom);
   return {
-    w, h, plotW, plotH,
-    x: (g) => PAD.left + ((g - G0) / (G1 - G0)) * plotW,
-    y: (t) => PAD.top + ((T1 - t) / (T1 - T0)) * plotH,
-    g: (px) => G0 + ((px - PAD.left) / plotW) * (G1 - G0),
-    t: (py) => T1 - ((py - PAD.top) / plotH) * (T1 - T0),
+    w, h, plotW, plotH, compact,
+    x: (g) => pad.left + ((g - G0) / (G1 - G0)) * plotW,
+    y: (t) => pad.top + ((T1 - t) / (T1 - T0)) * plotH,
+    g: (px) => G0 + ((px - pad.left) / plotW) * (G1 - G0),
+    t: (py) => T1 - ((py - pad.top) / plotH) * (T1 - T0),
   };
 }
 

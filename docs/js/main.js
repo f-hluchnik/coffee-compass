@@ -118,17 +118,37 @@ function dragTo(e) {
   const { grind, temp } = chart.pick(e.clientX, e.clientY, { grindStep: 1, tempStep: 1 });
   edit({ grind: units().snap(grind / k), temp });
 }
-svg.addEventListener('pointerdown', (e) => {
+// A finger has to be able to scroll the page across the map. So touch drags only when it starts on the
+// plan dot; anywhere else, a tap moves the plan and a swipe scrolls. The mouse drags from anywhere.
+let tap = null;
+function startDrag(e) {
   dragging = true;
   svg.setAttribute('data-drag', 'true');
   svg.setPointerCapture(e.pointerId);
-  svg.focus({ preventScroll: true });
+  if (e.pointerType !== 'touch') svg.focus({ preventScroll: true });   // no keyboard on a phone, so no focus ring
+}
+function endDrag() { dragging = false; tap = null; svg.setAttribute('data-drag', 'false'); }
+
+svg.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+    if (chart.nearPlan(e.clientX, e.clientY)) startDrag(e);       // grabbing the dot does not move it yet
+    else tap = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    return;
+  }
+  startDrag(e);
   dragTo(e);
 });
 svg.addEventListener('pointermove', (e) => { if (dragging) dragTo(e); });
-for (const type of ['pointerup', 'pointercancel']) {
-  svg.addEventListener(type, () => { dragging = false; svg.setAttribute('data-drag', 'false'); });
-}
+svg.addEventListener('pointerup', (e) => {
+  if (tap && tap.id === e.pointerId && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) dragTo(e);
+  endDrag();
+});
+svg.addEventListener('pointercancel', endDrag);                   // the browser took the gesture to scroll
+svg.addEventListener('touchstart', (e) => {
+  const [t] = e.touches;
+  if (e.touches.length === 1 && chart.nearPlan(t.clientX, t.clientY)) e.preventDefault();
+}, { passive: false });
+svg.addEventListener('touchmove', (e) => { if (dragging) e.preventDefault(); }, { passive: false });
 svg.addEventListener('keydown', (e) => {
   const big = e.shiftKey ? 5 : 1;
   const { plan } = state;
