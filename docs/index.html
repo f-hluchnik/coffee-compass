@@ -86,7 +86,7 @@
       </div>
     </section>
 
-    <aside class="notes">
+    <aside id="notes" class="notes">
       <p id="intro" class="intro" hidden>
         Set the sliders to what you brew now and save it as your current brew. Then pick what you want to change.
       </p>
@@ -189,6 +189,11 @@
       </details>
     </aside>
   </main>
+
+  <button id="pin" type="button" class="pin" aria-label="Back to the full map">
+    <span id="pin-host" class="pin-host"><svg id="pin-chart" aria-hidden="true"><g id="pin-static"></g><g id="pin-overlay"></g></svg></span>
+    <span id="pin-text" class="pin-text"></span>
+  </button>
 
   <footer class="foot">
     <p class="credit">Developed by František Hluchník.</p>

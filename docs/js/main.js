@@ -11,16 +11,20 @@ import { renderControls } from './ui/controls.js';
 import { renderGoals, renderOptions } from './ui/options.js';
 import { renderReadout } from './ui/readout.js';
 import { initTheme } from './ui/theme.js';
+import { initPin } from './ui/pin.js';
 
 const chart = createChart($('chart'), $('chart-host'));
+const pinned = createChart($('pin-chart'), $('pin-host'), { layers: ['#pin-static', '#pin-overlay'] });
 
 // ── Rendering ────────────────────────────────────────────────────────────
 
 function renderChart() {
-  chart.render({
+  const ctx = {
     model: currentModel(), base: state.base, plan: state.plan, limit: state.limit, preview: session.preview,
-    detail: state.detail, clickUm: state.clickUm, grindTag: units().tag,
-  });
+    detail: state.detail, clickUm: state.clickUm, grindTag: units().tag, inClicks: units().inClicks,
+  };
+  chart.render(ctx);
+  pinned.render({ ...ctx, detail: false, mini: true });
 }
 
 const optionHandlers = {
@@ -169,3 +173,4 @@ svg.addEventListener('keydown', (e) => {
 load();
 initTheme();
 renderAll();
+initPin();

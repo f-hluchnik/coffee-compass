@@ -16,8 +16,8 @@ function arrowHead(x, y, angle, size = 9) {
   return `M${fmt(x)},${fmt(y)}L${point(a1)}L${point(a2)}Z`;
 }
 
-export function buildOverlay(w, h, { model, base, plan, preview = null, grindTag = microns }) {
-  const L = layout(w, h);
+export function buildOverlay(w, h, { model, base, plan, preview = null, grindTag = microns, mini = false }) {
+  const L = layout(w, h, mini);
   const [xL, xR, top, bottom] = [L.x(G0), L.x(G1), L.y(T1), L.y(T0)];
   const clampX = (x, half) => Math.min(xR - half - 2, Math.max(xL + half + 2, x));
   const clampY = (y) => Math.min(bottom - 6, Math.max(top + 10, y));
@@ -34,6 +34,7 @@ export function buildOverlay(w, h, { model, base, plan, preview = null, grindTag
   const block = (x, y, rx, ry = rx) => taken.push([x - rx, y - ry, x + rx, y + ry]);
   const free = (x, y, half) => !taken.some(([l, t, r, b]) => x + half > l && x - half < r && y + 3 > t && y - 9 < b);
   const label = (text, x, y, cls, shifts = [0, 14, -14, 28, -28, 42, -42]) => {
+    if (L.mini) return '';                              // the line under the pinned map says it in words
     if (!L.compact) return tag(text, x, y, cls);
     const half = halfWidth(text);
     const at = shifts.map((d) => clampY(y + d)).find((v) => free(x, v, half)) ?? y;
@@ -48,7 +49,7 @@ export function buildOverlay(w, h, { model, base, plan, preview = null, grindTag
     : { comp: 5, preview: 7, base: 9, halo: 15, plan: 7 };
 
   // Same extraction as the current brew.
-  s += `<g clip-path="url(#plot-clip)"><path class="iso-keep" d="${contourPath(L, model, base, eyBase)}"/></g>`;
+  s += `<g clip-path="url(#${L.id('plot-clip')})"><path class="iso-keep" d="${contourPath(L, model, base, eyBase)}"/></g>`;
 
   // What to change in the plan (grind, or temperature) to get back to that extraction.
   if (!sameRecipe(base, plan)) {
