@@ -1,0 +1,56 @@
+// Sdílené falešné DOM pro testy aplikace. Záměrně přísné: children se chovají jako HTMLCollection
+// (jen length a indexy), takže kód, který by v prohlížeči spadl, spadne i tady.
+import fs from 'node:fs';
+const HTML = fs.readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8');
+
+export class El {
+  get children() {
+    const o = { length: this._kids.length };
+    this._kids.forEach((k, i) => { o[i] = k; });
+    return o;
+  }
+  constructor(id = '') {
+    this.id = id; this._kids = []; this.listeners = {}; this.attrs = {}; this.dataset = {};
+    this.value = ''; this.textContent = ''; this.innerHTML = ''; this.hidden = false; this.disabled = false; this.className = '';
+    this.type = ''; this.style = { setProperty() {} };
+  }
+  addEventListener(t, f) { (this.listeners[t] ||= []).push(f); }
+  fire(t, ev = {}) { (this.listeners[t] || []).forEach((f) => f({ preventDefault() {}, ...ev })); }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  replaceChildren(...c) { this._kids = c; }
+  append(...c) { this._kids.push(...c); }
+  focus() {} setPointerCapture() {}
+  getBoundingClientRect() { return { width: 900, height: 620, left: 0, top: 0 }; }
+  querySelector(sel) { return (this._q ||= {})[sel] ||= new El(sel); }
+  get title() { return this._title ?? ''; }
+  set title(v) { this._title = v; }
+}
+
+/** Připraví globální DOM a spustí aplikaci. `seed` = objekt uložený v localStorage před startem. */
+export async function loadApp(seed = null) {
+  const els = {}; const dataEls = {};
+  globalThis.document = {
+    getElementById: (id) => {
+      if (!HTML.includes(`id="${id}"`)) throw new Error(`index.html has no element with id "${id}"`);
+      return (els[id] ||= new El(id));
+    },
+    createElement: () => new El(),
+    querySelectorAll: (sel) => {
+      const m = /^\[data-([a-z]+)\]$/.exec(sel);
+      if (!m) return [];
+      const key = m[1];
+      return (dataEls[key] ||= [...HTML.matchAll(new RegExp(`data-${key}="([^"]+)"`, 'g'))].map((x) => { const e = new El(); e.dataset[key] = x[1]; return e; }));
+    },
+    documentElement: new El('html'),
+  };
+  const store = new Map();
+  if (seed) store.set('kompas-v4', JSON.stringify(seed));
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  globalThis.window = { matchMedia: () => ({ matches: false, addEventListener() {} }) };
+  globalThis.matchMedia = window.matchMedia;
+
+  await import('../docs/js/main.js');
+  const $ = (id) => (id === 'layer-static' || id === 'layer-overlay' ? els.chart.querySelector('#' + id) : els[id]);
+  const goalBtn = (id) => Array.from($('goals').children).flatMap((g) => Array.from(g.children)).find((b) => b.dataset.goal === id);
+  return { $, store, goalBtn };
+}

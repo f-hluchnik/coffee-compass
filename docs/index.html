@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coffee Compass: what to change in your filter coffee</title>
+  <meta name="description" content="Pick what you want from your cup (stronger, more acidic, sweeter) and see what to change and how to compensate grind, temperature and ratio.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="author" content="František Hluchník">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%98%95%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./css/style.css">
+  <script type="module" src="./js/main.js"></script>
+</head>
+<body>
+  <div id="crash" class="crash" role="alert" hidden></div>
+  <script>
+    // If the app breaks, show it (and make it easy to report) instead of silently doing nothing.
+    window.addEventListener('error', function (e) {
+      var b = document.getElementById('crash');
+      b.hidden = false;
+      b.textContent = 'Something broke: ' + (e.message || 'unknown error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '') + '. Reload the page; if it keeps happening, send this message to the developer.';
+    });
+  </script>
+
+  <header class="masthead">
+    <div>
+      <h1><button id="title-reset" type="button" class="title-btn" title="Click to reset to the defaults">Coffee Compass</button></h1>
+      <p>Say what you want from your cup. See what to change.</p>
+    </div>
+    <div class="masthead-actions">
+      <button id="reset" type="button" class="ghost" title="Back to the default brew">Reset</button>
+      <button id="theme" type="button" class="icon-btn" aria-label="Switch to light mode" title="Switch to light mode" data-mode="dark">
+      <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+    </button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="card map-card" aria-labelledby="map-h">
+      <div class="card-head">
+        <h2 id="map-h">Extraction map</h2>
+        <button id="detail" type="button" class="switch" role="switch" aria-checked="false">
+          <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+          <span>Details</span>
+        </button>
+      </div>
+
+      <div id="chart-host" class="neatline">
+        <svg id="chart" tabindex="0" role="application"
+             aria-label="Extraction map: grind size horizontally, water temperature vertically. Use the arrow keys to move the plan, Shift for bigger steps.">
+          <g id="layer-static"></g><g id="layer-overlay"></g>
+        </svg>
+      </div>
+
+      <ul class="legend" aria-label="Legend">
+        <li><i class="sw sw-under"></i>sour</li>
+        <li><i class="sw sw-good"></i>balanced</li>
+        <li><i class="sw sw-over"></i>bitter</li>
+        <li><i class="sw sw-chan"></i>clogging risk</li>
+        <li><i class="ln ln-contour"></i>extraction contour</li>
+        <li><i class="ln ln-band"></i>edge of balanced zone (18.5 and 21.5% extraction)</li>
+      </ul>
+      <ul id="key" class="legend key" hidden aria-label="Symbols">
+        <li><i class="k-base"></i>your current brew</li>
+        <li><i class="k-plan"></i>plan (drag it)</li>
+        <li><i class="ln ln-iso"></i>same extraction as your current brew</li>
+        <li><i class="ln ln-comp"></i>what to compensate</li>
+      </ul>
+
+      <p id="map-note" class="map-note" hidden>Changes to dose, pours, stirring or roast cannot be drawn on a grind × temperature map, so the plan is shown at its equivalent grind.</p>
+
+      <div id="summary" class="summary" aria-live="polite"></div>
+
+      <div id="more" class="more" hidden>
+        <div>
+          <h3>Numbers</h3>
+          <ul id="facts" class="facts"></ul>
+        </div>
+        <div>
+          <h3>Rule of thumb</h3>
+          <p class="help flush">How much of one setting equals how much of the other, for the same extraction.</p>
+          <ul id="rates" class="rates"></ul>
+          <p id="profile" class="profile"></p>
+        </div>
+      </div>
+    </section>
+
+    <aside class="notes">
+      <p id="intro" class="intro" hidden>
+        Set the sliders to what you brew now and save it as your current brew. Then pick what you want to change.
+      </p>
+
+      <section id="brew-card" class="card brew" aria-labelledby="now-h">
+        <div class="card-head">
+          <h2 id="now-h">Your brew</h2>
+          <button id="edit" type="button" class="text-btn" aria-expanded="true" aria-controls="brew-edit">Done</button>
+        </div>
+
+        <div id="brew-summary" hidden>
+          <p id="brew-line" class="brew-line"></p>
+          <p id="brew-taste" class="brew-taste" hidden></p>
+        </div>
+
+        <div id="brew-edit" class="brew-edit">
+          <div class="field">
+            <span class="label" id="roast-l">Roast</span>
+            <div class="seg" role="group" aria-labelledby="roast-l">
+              <button type="button" data-roast="light">Light</button>
+              <button type="button" data-roast="medium">Medium</button>
+              <button type="button" data-roast="dark">Dark</button>
+            </div>
+          </div>
+
+          <div class="field"><div class="row"><label for="temp">Water temperature</label><span id="temp-d" class="delta"></span><output id="temp-o" for="temp"></output></div>
+            <input id="temp" type="range" min="85" max="100" step="1"><div id="temp-dots" class="dots"></div></div>
+
+          <div class="field"><div class="row"><label for="grind">Grind size</label>
+              <div class="seg tiny" id="unit" role="group" aria-label="Grind unit"><button type="button" data-unit="clicks">clicks</button><button type="button" data-unit="um">µm</button></div>
+              <span id="grind-d" class="delta"></span><output id="grind-o" for="grind"></output></div>
+            <input id="grind" type="range" min="300" max="1100" step="10"><div id="grind-dots" class="dots"></div>
+            <p id="grind-help" class="help flush"></p></div>
+
+          <div class="field"><div class="row"><label for="ratio">Coffee : water</label><span id="ratio-d" class="delta"></span><output id="ratio-o" for="ratio"></output></div>
+            <input id="ratio" type="range" min="12" max="20" step="0.5"><div id="ratio-dots" class="dots"></div>
+            <div class="water-row"><label for="water">Water</label>
+              <div class="stepper"><button type="button" id="water-minus" aria-label="Less water">−</button><input id="water" type="number" min="50" max="1000" step="5" inputmode="numeric" aria-describedby="recipe-line"><span class="unit">g</span><button type="button" id="water-plus" aria-label="More water">+</button></div>
+              <span id="recipe-line" class="recipe-line"></span></div></div>
+
+          <details id="technique" class="technique">
+            <summary>Pouring technique <span id="technique-sum" class="muted"></span></summary>
+            <div class="field"><div class="row"><label for="pours">Pours (including the bloom)</label><span id="pours-d" class="delta"></span><output id="pours-o" for="pours"></output></div>
+              <input id="pours" type="range" min="1" max="6" step="1"><div id="pours-dots" class="dots"></div></div>
+            <div class="field"><div class="row"><label for="stir">Stirring</label><span id="stir-d" class="delta"></span><output id="stir-o" for="stir"></output></div>
+              <input id="stir" type="range" min="0" max="3" step="1"><div id="stir-dots" class="dots"></div>
+              <p id="stir-help" class="help flush"></p></div>
+          </details>
+
+          <div class="field">
+            <div class="row"><label for="taste">How does your current brew taste?</label><button id="taste-clear" type="button" class="text-btn" hidden>Clear</button><output id="taste-o" for="taste"></output></div>
+            <input id="taste" type="range" min="1" max="5" step="1" value="3" class="unset"><div id="taste-dots" class="dots"></div>
+            <div class="scale"><span>sour</span><span>balanced</span><span>bitter</span></div>
+            <p id="taste-help" class="help">Anchors the map to your palate. No measuring needed.</p>
+          </div>
+
+          <div class="actions">
+            <button id="save-base" type="button" class="primary">Save as my current brew</button>
+            <button id="to-base" type="button" class="ghost">Discard changes</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card goal-card" aria-labelledby="goal-h">
+        <h2 id="goal-h">What do you want to change?</h2>
+        <div id="plan-bar" class="plan-bar" hidden>
+          <span>Your plan differs from your current brew.</span>
+          <span class="plan-actions">
+            <button id="save-plan" type="button" class="primary small">Make it my current brew</button>
+            <button id="back-now" type="button" class="ghost small">Discard plan</button>
+          </span>
+        </div>
+        <div class="goal-groups" id="goals" role="group" aria-label="Goal"></div>
+        <p id="goal-hint" class="help"></p>
+        <div class="field inline" id="int-field" hidden>
+          <span class="label" id="int-l">How much</span>
+          <div class="seg compact" id="intensity" role="group" aria-labelledby="int-l">
+            <button type="button" data-int="small">A little</button>
+            <button type="button" data-int="medium">Medium</button>
+            <button type="button" data-int="large">A lot</button>
+          </div>
+        </div>
+        <div id="options" class="options"></div>
+      </section>
+
+      <details class="adv">
+        <summary>Fine-tune the model</summary>
+        <div class="field"><div class="row"><label for="tf">Temperature sensitivity</label><output id="tf-o" for="tf"></output></div>
+          <input id="tf" type="range" min="0.5" max="2" step="0.1">
+          <p class="help">If temperature changes your cup more than shown, raise it. If less, lower it.</p></div>
+        <div class="field"><div class="row"><label for="gf">Grind sensitivity</label><output id="gf-o" for="gf"></output></div>
+          <input id="gf" type="range" min="0.5" max="2" step="0.1"></div>
+        <div class="field"><div class="row"><label for="limit">Clogging limit</label><output id="limit-o" for="limit"></output></div>
+          <input id="limit" type="range" min="300" max="600" step="10">
+          <p class="help">The finest grind where your filter still drains in a sensible time. It depends on your grinder and filter.</p></div>
+        <div class="field"><div class="row"><label for="clickum">Microns per Comandante click</label><output id="clickum-o" for="clickum"></output></div>
+          <input id="clickum" type="range" min="10" max="45" step="1">
+          <p class="help">Comandante C40: about 30 µm (15 µm with Red Clix). The map only needs relative steps, so an inexact value still works.</p></div>
+        <button id="reset-tuning" type="button" class="ghost">Reset fine-tuning</button>
+      </details>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    <p class="credit">Developed by František Hluchník.</p>
+    <p class="disclaimer"><strong>How much to trust this.</strong> The directions are well supported: a finer grind, hotter water, more water per gram of coffee, more pours and more stirring all raise extraction.
+    The amounts are estimates that you tune to your own taste, and nothing on the map is a measurement.
+    A UC Davis study (Batali et al., 2020) found that at equal strength and extraction, brew temperature has little effect on taste, but it only tested 87–93&nbsp;°C.
+    Pours and stirring have the smallest, least certain effects in the model.</p>
+    <p class="privacy">No cookies and no analytics. Your settings are saved only in your browser.</p>
+  </footer>
+  <div id="toast" class="toast" role="status" hidden>
+    <span>Back to the defaults.</span>
+    <button id="toast-undo" type="button" class="text-btn">Undo</button>
+  </div>
+  <noscript><p class="noscript">This app needs JavaScript.</p></noscript>
+</body>
+</html>

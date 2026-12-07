@@ -1,0 +1,52 @@
+/** The extraction map: SVG rendering (pure string builders, testable without a browser) and the DOM glue. */
+import { G0, G1, T0, T1, layout } from './geometry.js';
+import { buildStatic } from './static.js';
+import { buildOverlay } from './overlay.js';
+
+export { layout, buildStatic, buildOverlay };
+
+/**
+ * Renders into `svg`. The static layer is rebuilt only when what it depends on changes;
+ * the overlay is cheap and rebuilt every time.
+ */
+export function createChart(svg, host) {
+  const staticLayer = svg.querySelector('#layer-static');
+  const overlayLayer = svg.querySelector('#layer-overlay');
+  let cacheKey = '';
+  let last = null;
+
+  function render(ctx) {
+    last = ctx;
+    const { width, height } = host.getBoundingClientRect();
+    const w = Math.round(width), h = Math.round(height);
+    if (!w || !h) return;
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+
+    const { model, base, plan } = ctx;
+    const shift = model.shift(base, plan);
+    const f = model.factors;
+    const key = [w, h, base.roast, base.ratio, base.pours, base.stir, f.tempFactor, f.grindFactor, f.offset.toFixed(4),
+      ctx.limit, shift.toFixed(4), ctx.detail, ctx.clickUm].join('|');
+    if (key !== cacheKey) {
+      staticLayer.innerHTML = buildStatic(w, h, { ...ctx, shift });
+      cacheKey = key;
+    }
+    overlayLayer.innerHTML = buildOverlay(w, h, ctx);
+  }
+
+  /** Grind and temperature under a pointer, snapped to the controls' steps and kept inside the axes. */
+  function pick(clientX, clientY, { grindStep = 10, tempStep = 1 } = {}) {
+    const r = svg.getBoundingClientRect();
+    const L = layout(r.width, r.height);
+    const x = Math.max(L.x(G0), Math.min(L.x(G1), clientX - r.left));
+    const y = Math.max(L.y(T1), Math.min(L.y(T0), clientY - r.top));
+    const grind = Math.round(L.g(x) / grindStep) * grindStep;
+    return {
+      grind: Math.min(Math.floor(G1 / grindStep) * grindStep, Math.max(Math.ceil(G0 / grindStep) * grindStep, grind)),
+      temp: Math.round(L.t(y) / tempStep) * tempStep,
+    };
+  }
+
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => last && render(last)).observe(host);
+  return { render, pick };
+}
