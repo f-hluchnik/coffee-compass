@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildStatic, buildOverlay, layout } from '../docs/js/chart/index.js';
 import { createModel, DEFAULT_RECIPE } from '../docs/js/model.js';
+import { shouldPin } from '../docs/js/ui/pin.js';
 
 const bad = /NaN|Infinity|undefined/;
 const R = { ...DEFAULT_RECIPE };
@@ -78,4 +79,22 @@ test('a phone-sized map gives the plot more room and uses smaller marks and shor
   const radius = (svg) => Number(/class="plan-dot" [^>]*r="(\d+)"/.exec(svg)[1]);
   assert.ok(radius(small) < radius(big));
   assert.doesNotMatch(small, /as current/);
+});
+
+test('the pinned map has its own SVG ids and no text labels on the overlay', () => {
+  const plan = { ...R, temp: 90 };
+  const s = buildStatic(390, 180, ctx({ mini: true, inClicks: true }));
+  const o = buildOverlay(390, 180, ctx({ mini: true, plan }));
+  assert.match(s, /id="plot-clip-mini"/);
+  assert.match(s, /id="hachure-mini"/);
+  assert.doesNotMatch(s + o, /url\(#(plot-clip|hachure)\)|axis-title/);
+  assert.match(o, /plan-dot/);
+  assert.doesNotMatch(o, /map-tag/);
+  assert.doesNotMatch(s + o, bad);
+});
+
+test('the map is pinned only once the full one is gone and controls remain', () => {
+  assert.equal(shouldPin(500, 2000, 220), false);
+  assert.equal(shouldPin(-100, 2000, 220), true);
+  assert.equal(shouldPin(-900, 100, 220), false);
 });

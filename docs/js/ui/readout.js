@@ -18,10 +18,12 @@ export function renderReadout(model) {
 
   if (!planDiffers()) {
     $('summary').innerHTML = '<p class="verdict">Drag the dot or move a slider to see what to adjust, or pick a goal.</p>';
+    $('pin-text').innerHTML = 'Move a slider to see its effect here.';
   } else {
     const extraction = Math.abs(c.dEy) < 0.05 ? 'the <em>same extraction</em>' : `<em>${signed(c.dEy)}% extraction</em>`;
     const brew = Math.abs(strength) < 1 ? 'the same strength' : `a brew about ${Math.abs(strength).toFixed(0)}% ${strength > 0 ? 'stronger' : 'weaker'}`;
     $('summary').innerHTML = `<p class="verdict">This plan gives ${extraction} and ${brew}.</p>${compensationLine(c, plan, u)}`;
+    $('pin-text').innerHTML = pinLine(c, extraction, strength, u);
   }
 
   $('facts').replaceChildren(
@@ -47,4 +49,12 @@ function compensationLine(c, plan, u) {
   const temp = c.temp.ok ? `water <b>${Math.round(c.temp.value)} °C</b> (${signed(Math.round(c.temp.value) - plan.temp, 0)})` : null;
   if (!grind && !temp) return '<p class="fix bad">This change cannot be compensated by grind or temperature on this map.</p>';
   return `<p class="fix">To keep the extraction of your current brew: ${[grind, temp].filter(Boolean).join(' <span class="muted">or</span> ')}.</p>`;
+}
+
+/** The same verdict, short enough to sit under the pinned map. */
+function pinLine(c, extraction, strength, u) {
+  const taste = Math.abs(strength) < 1 ? 'same strength' : `${Math.abs(strength).toFixed(0)}% ${strength > 0 ? 'stronger' : 'weaker'}`;
+  const fixes = [c.grind.ok && `grind <b>${u.tag(c.grind.value)}</b>`, c.temp.ok && `<b>${Math.round(c.temp.value)} °C</b>`].filter(Boolean);
+  const keep = Math.abs(c.dEy) >= 0.05 && fixes.length ? ` · to compensate: ${fixes.join(' or ')}` : '';
+  return `${extraction}, ${taste}${keep}`;
 }

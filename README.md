@@ -29,6 +29,7 @@ npm start     # http://localhost:8080 (ES modules do not work over file://)
 - Goals are two dials: Weaker | Stronger, and Less acidic | Sweeter | More acidic. Acidic and bitter are one dial (extraction), so there is no separate "less bitter" goal. Sweeter sits in the middle: sweetness peaks mid-band. It also weakens the brew slightly, but never below a floor (TDS about 1.15%), so repeated use converges.
 - Pick a goal to get up to three options with concrete numbers. Hover to preview on the map, **Use in plan** applies one and **Undo** reverts it.
 - Or move the plan yourself (sliders, dragging the dot, arrow keys). The sentence under the map says what to adjust to keep the extraction of your current brew.
+- On a phone, once the map scrolls out of view a small copy stays pinned at the top; tap it to jump back.
 - **Details** (switch, top right of the map) adds contour labels, the numbers and a rule of thumb for trading grind against temperature.
 
 ### Reading the map
