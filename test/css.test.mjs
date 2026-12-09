@@ -10,6 +10,11 @@ const rule = (selector) => {
   return css.slice(start, css.indexOf('}', start));
 };
 
+test('the taste selector fills one row', () => {
+  assert.match(rule('.seg.compact'), /display: flex/);
+  assert.match(rule('.seg.compact button'), /flex: 1/);
+});
+
 test('grid children may shrink, so a wide child never widens the page', () => {
   assert.match(rule('.layout > *'), /min-width: 0/);
 });

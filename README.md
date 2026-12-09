@@ -22,7 +22,7 @@ npm start     # http://localhost:8080 (ES modules do not work over file://)
 ## How to use it
 
 1. **What you brewed:** grind, temperature, ratio, water, pours, stirring, roast.
-2. **How did it go:** brew time (optional), taste, strength.
+2. **How did it go:** brew time in minutes and seconds (optional; the usual V60 range is 2:45–3:30, changeable under Fine-tune), taste, strength.
 3. **Next cup:** a recommended change and, where there is one, an alternative. Pick one, not both.
 4. **I'll brew this next** makes it your brew and clears the feedback, ready for the next tasting.
 
@@ -30,7 +30,7 @@ npm start     # http://localhost:8080 (ES modules do not work over file://)
 |---|---|
 | Too sour | Grind finer (or hotter water). If it was also slow: hotter water, not finer. |
 | Too bitter | Grind coarser (or cooler water). If it was also fast: cooler water first. |
-| Sour and bitter | Grind a bit coarser or pour more gently. |
+| Both (sour and bitter, or dry) | Grind a bit coarser or pour more gently. |
 | Good | Keep it. If the time is off: move grind and temperature together. |
 | Too weak / strong | Change the dose; grind or temperature keeps extraction in place. |
 

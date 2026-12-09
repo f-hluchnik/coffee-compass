@@ -72,8 +72,26 @@ test('compensate leaves out changes of zero and grinds below the limit', () => {
 
 test('brew time: parsing and windows', () => {
   assert.deepEqual(['3:15', '315', '3.15', '3', 'abc', '3:99', ''].map(parseTime), [195, 195, 195, 180, null, null, null]);
-  assert.deepEqual(timeWindow(20), [165, 220]);
-  assert.deepEqual(timeWindow(20, 200), [180, 220]);
-  assert.equal(timeStatus(150, [165, 220]), 'fast');
-  assert.equal(timeStatus(null, [165, 220]), 'unknown');
+  assert.deepEqual(timeWindow(), [165, 210]);              // V60: 2:45 to 3:30
+  assert.deepEqual(timeWindow(200), [180, 220]);
+  assert.equal(timeStatus(150, [165, 210]), 'fast');
+  assert.equal(timeStatus(null, [165, 210]), 'unknown');
+});
+
+test('dark roast: warns about hot water, only when the cup is not already good', () => {
+  const dark = { ...brew, roast: 'dark', temp: 95 };
+  assert.match(run('bitter', { brew: dark }).notes.join(' '), /Dark roasts/);
+  assert.match(run('sour', { brew: { ...dark, temp: 92 } }).notes.join(' '), /Dark roasts/);   // the advice itself heats it up
+  assert.doesNotMatch(run('good', { brew: dark }).notes.join(' '), /Dark roasts/);
+  assert.doesNotMatch(run('bitter', { brew }).notes.join(' '), /Dark roasts/);
+});
+
+test('flat, sour cup: stir more (then pour more) is offered, but not when it ran slow', () => {
+  const stir = run('sour').options.find((o) => o.id === 'agitate');
+  assert.equal(stir.recipe.stir, 2);
+  assert.equal(stir.title, 'Stir a bit more');
+  const pours = run('sour', { brew: { ...brew, stir: 3 } }).options.find((o) => o.id === 'agitate');
+  assert.equal(pours.recipe.pours, 4);
+  assert.equal(run('sour', { time: 'slow' }).options.some((o) => o.id === 'agitate'), false);
+  assert.equal(run('bitter').options.some((o) => o.id === 'agitate'), false);
 });

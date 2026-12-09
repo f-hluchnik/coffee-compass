@@ -40,9 +40,9 @@
     <div class="inputs">
       <section class="card" aria-labelledby="brew-h">
         <h2 id="brew-h">What you brewed</h2>
-        <div class="field"><div class="row"><label for="grind">Grind</label><div class="seg tiny" role="group" aria-label="Grind unit"><button type="button" data-unit="clicks">clicks</button><button type="button" data-unit="um">µm</button></div><output id="grind-o" for="grind"></output></div><input id="grind" type="range" min="10" max="36" step="1"></div>
-        <div class="field"><div class="row"><label for="temp">Water temperature</label><output id="temp-o" for="temp"></output></div><input id="temp" type="range" min="85" max="100" step="1"></div>
-        <div class="field"><div class="row"><label for="ratio">Coffee : water</label><output id="ratio-o" for="ratio"></output></div><input id="ratio" type="range" min="12" max="20" step="0.5"></div>
+        <div class="field"><div class="row"><label for="grind">Grind</label><div class="seg tiny" role="group" aria-label="Grind unit"><button type="button" data-unit="clicks">clicks</button><button type="button" data-unit="um">µm</button></div><output id="grind-o" for="grind"></output></div><input id="grind" type="range" min="10" max="36" step="1"><div id="grind-dots" class="dots"></div></div>
+        <div class="field"><div class="row"><label for="temp">Water temperature</label><output id="temp-o" for="temp"></output></div><input id="temp" type="range" min="85" max="100" step="1"><div id="temp-dots" class="dots"></div></div>
+        <div class="field"><div class="row"><label for="ratio">Coffee : water</label><output id="ratio-o" for="ratio"></output></div><input id="ratio" type="range" min="12" max="20" step="0.5"><div id="ratio-dots" class="dots"></div></div>
         <div class="field water-row"><label for="water">Water</label>
           <div class="stepper"><button type="button" id="water-minus" aria-label="Less water">−</button><input id="water" type="number" min="50" max="1000" step="5" inputmode="numeric"><span class="unit">g</span><button type="button" id="water-plus" aria-label="More water">+</button></div>
           <span id="recipe-line" class="recipe-line"></span></div>
@@ -53,10 +53,10 @@
 
       <section class="card" aria-labelledby="went-h">
         <h2 id="went-h">How did it go?</h2>
-        <div class="field"><label class="block" for="time">Brew time</label>
-          <input id="time" class="text-input" type="text" inputmode="decimal" placeholder="3:15" autocomplete="off" aria-describedby="time-help">
+        <div class="field"><span class="label block" id="time-l">Brew time</span>
+          <div class="time-row" role="group" aria-label="Brew time" aria-describedby="time-help"><input id="time-min" class="text-input" type="number" min="0" max="15" step="1" inputmode="numeric" placeholder="3" aria-label="Minutes"><span class="colon" aria-hidden="true">:</span><input id="time-sec" class="text-input" type="number" min="0" max="59" step="1" inputmode="numeric" placeholder="15" aria-label="Seconds"></div>
           <p id="time-help" class="help"></p></div>
-        <div class="field"><span class="label block">Taste</span><div class="seg compact" role="group" aria-label="Taste"><button type="button" data-taste="sour">Too sour</button><button type="button" data-taste="good">Good</button><button type="button" data-taste="bitter">Too bitter</button><button type="button" data-taste="both">Sour and bitter</button></div></div>
+        <div class="field"><span class="label block">Taste</span><div class="seg compact" role="group" aria-label="Taste"><button type="button" data-taste="sour">Too sour</button><button type="button" data-taste="good">Good</button><button type="button" data-taste="bitter">Too bitter</button><button type="button" data-taste="both">Both</button></div><p class="help">"Both" is sour and bitter at once, or dry.</p></div>
         <div class="field" id="degree-field" hidden><span class="label block">How much?</span><div class="seg compact" role="group" aria-label="How much"><button type="button" data-degree="little">A little</button><button type="button" data-degree="very">Very</button></div></div>
         <div class="field"><span class="label block">Strength</span><div class="seg compact" role="group" aria-label="Strength"><button type="button" data-strength="weak">Too weak</button><button type="button" data-strength="ok">Fine</button><button type="button" data-strength="strong">Too strong</button></div></div>
       </section>
@@ -66,10 +66,10 @@
       <section class="card advice" aria-labelledby="advice-title" aria-live="polite">
         <h2 id="advice-title">Your next cup</h2>
         <p id="advice-why" class="muted"></p>
-        <p id="one-only" class="help" hidden>Pick one, not both.</p>
+        <p id="one-only" class="help" hidden>Change one thing per cup. Tap the option you'll brew.</p>
         <div id="options" class="options"></div>
-        <p id="advice-notes" class="help"></p>
         <button id="brew-next" type="button" class="primary" hidden>I'll brew this next</button>
+        <p id="advice-notes" class="help"></p>
       </section>
 
       <section class="card map-card" aria-labelledby="map-h">
@@ -87,7 +87,7 @@
           <li><i class="sw sw-chan"></i>clogging risk</li>
           <li><i class="k-base"></i>what you brewed</li>
           <li><i class="k-plan"></i>next cup (drag to explore)</li>
-          <li><i class="ln ln-iso"></i>same extraction as what you brewed</li>
+          <li><i class="ln ln-iso"></i>same extraction</li>
         </ul>
         <p id="rule" class="map-note"></p>
         <div id="explore-bar" class="plan-bar" hidden>
@@ -99,8 +99,8 @@
       <details class="adv">
         <summary>Fine-tune for your gear</summary>
         <div class="field"><label class="block" for="target">Your target brew time</label>
-          <input id="target" class="text-input" type="text" inputmode="decimal" placeholder="automatic" autocomplete="off">
-          <p class="help">The time your good cups usually take on your brewer and filter. Empty: estimated from the dose.</p></div>
+          <input id="target" class="text-input" type="text" inputmode="text" placeholder="2:45–3:30 (V60)" autocomplete="off" aria-describedby="target-help">
+          <p id="target-help" class="help">Empty: the usual V60 range, 2:45–3:30. Using another brewer or filter? Type the time your good cups take, like 3:00 (the range is then 20 s either side).</p></div>
         <div class="field"><div class="row"><label for="tf">Temperature sensitivity</label><output id="tf-o" for="tf"></output></div><input id="tf" type="range" min="0.5" max="2" step="0.1"></div>
         <div class="field"><div class="row"><label for="gf">Grind sensitivity</label><output id="gf-o" for="gf"></output></div><input id="gf" type="range" min="0.5" max="2" step="0.1"></div>
         <div class="field"><div class="row"><label for="limit">Clogging limit</label><output id="limit-o" for="limit"></output></div><input id="limit" type="range" min="300" max="600" step="10"></div>
@@ -111,11 +111,11 @@
   </main>
 
   <footer class="foot">
-    <p class="credit">Developed by František Hluchník.</p>
     <p class="disclaimer"><strong>How much to trust this.</strong> A finer grind, hotter water and more water per gram of coffee reliably raise extraction.
     More pours and stirring usually do too, but it depends on how you pour. The amounts and brew time ranges are estimates, and nothing on the map is a measurement.
     Change one thing, taste, and repeat.</p>
     <p class="privacy">No cookies and no analytics. Your settings are saved only in your browser.</p>
+    <p class="credit">Developed by František Hluchník.</p>
   </footer>
   <div id="toast" class="toast" role="status" hidden>
     <span>Brew updated.</span>

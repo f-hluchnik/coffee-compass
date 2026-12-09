@@ -15,7 +15,8 @@ test('advice follows the controls on screen, with nothing to save first', () => 
 });
 
 test('"I\'ll brew this next" adopts the recipe and forgets the old taste; Undo restores', () => {
-  $('time').fire('change', { target: { value: '4:30' } });
+  $('time-min').value = '4'; $('time-sec').value = '30';
+  $('time-min').fire('change', {});
   $('brew-next').fire('click');
   assert.ok(saved().brew.grind > 900);
   assert.equal(saved().feedback.taste, null);
@@ -39,4 +40,20 @@ test('exploring the map shows its effect and can be left', () => {
   $('explore-clear').fire('click');
   assert.equal($('explore-bar').hidden, true);
   assert.doesNotMatch($('layer-overlay').innerHTML + $('rule').textContent, /NaN|undefined/);
+});
+
+test('brew time is typed as minutes and seconds, and shown back normalised', () => {
+  $('time-min').value = '3'; $('time-sec').value = '5';
+  $('time-sec').fire('change', {});
+  assert.equal(saved().feedback.time, '3:05');
+  assert.equal($('time-sec').value, '05');
+  assert.match($('time-help').textContent, /In the usual V60 range 2:45–3:30/);
+  $('time-min').value = ''; $('time-sec').value = '';
+  $('time-min').fire('change', {});
+  assert.equal(saved().feedback.time, '');
+});
+
+test('sliders are filled up to their value and have dots', () => {
+  assert.ok($('temp-dots').children.length >= 16);
+  assert.ok($('grind-dots').children.length > 20);
 });
