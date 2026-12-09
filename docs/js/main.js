@@ -3,12 +3,41 @@ import { RANGE, STIR_LEVELS } from './model.js';
 import { compensate, formatTime, parseTime } from './advice.js';
 import * as store from './store.js';
 import { createChart } from './chart/index.js';
-import { $ } from './ui/dom.js';
+import { $, h } from './ui/dom.js';
 import { initTheme } from './ui/theme.js';
 import { signed } from './util.js';
 
 const { state, session, units, dose } = store;
 const chart = createChart($('chart'), $('chart-host'));
+
+/** Dots under a slider mark the values it can take; the track is filled up to the value (CSS reads --f). */
+function dots(id, { min, max, step, labelEvery = 0, format = String }) {
+  const nodes = [];
+  const count = Math.round((max - min) / step);
+  for (let i = 0; i <= count; i++) {
+    const value = min + i * step;
+    const at = ((value - min) / (max - min)).toFixed(4);
+    const dot = h('i'); dot.style.setProperty('--f', at); nodes.push(dot);
+    if (labelEvery && i % labelEvery === 0) {
+      const label = h('b', { text: format(value) }); label.style.setProperty('--f', at); nodes.push(label);
+    }
+  }
+  $(id).replaceChildren(...nodes);
+}
+let dotsKey = '';
+function renderDots() {
+  const key = `${units().inClicks}|${state.clickUm}`;
+  if (key === dotsKey) return;                      // only the grind dots depend on the unit
+  dotsKey = key;
+  dots('temp-dots', { min: 85, max: 100, step: 1, labelEvery: 5, format: (v) => `${v}°` });
+  dots('ratio-dots', { min: 12, max: 20, step: 0.5, labelEvery: 2, format: (v) => `1:${v}` });
+  if (units().inClicks) dots('grind-dots', { min: Math.ceil(RANGE.grind[0] / state.clickUm), max: Math.floor(RANGE.grind[1] / state.clickUm), step: 1, labelEvery: 5 });
+  else dots('grind-dots', { min: RANGE.grind[0], max: RANGE.grind[1], step: 50, labelEvery: 4 });
+}
+function fillTrack(input) {
+  const [lo, hi, v] = [Number(input.min), Number(input.max), Number(input.value)];
+  if (Number.isFinite(lo) && Number.isFinite(hi) && hi > lo && Number.isFinite(v)) input.style.setProperty('--f', ((v - lo) / (hi - lo)).toFixed(4));
+}
 
 const clicks = (n) => `${n} ${Math.abs(n) === 1 ? 'click' : 'clicks'}`;
 const grindText = (um) => (units().inClicks ? clicks(Math.round(units().clicks(um))) : `${Math.round(um)} µm`);
@@ -31,6 +60,7 @@ function changes(brew, to) {
 function renderControls() {
   const { brew, feedback } = state;
   const u = units();
+  renderDots();
   Object.assign($('grind'), u.inClicks
     ? { min: Math.ceil(RANGE.grind[0] / state.clickUm), max: Math.floor(RANGE.grind[1] / state.clickUm), step: 1 }
     : { min: RANGE.grind[0], max: RANGE.grind[1], step: 10 });
@@ -55,13 +85,14 @@ function renderControls() {
   press('strength', feedback.strength);
   $('degree-field').hidden = feedback.taste !== 'sour' && feedback.taste !== 'bitter';
 
-  $('time').value = feedback.time;
+  const seconds = parseTime(feedback.time);
+  $('time-min').value = seconds === null ? '' : Math.floor(seconds / 60);
+  $('time-sec').value = seconds === null ? '' : String(seconds % 60).padStart(2, '0');
   const [lo, hi] = store.window_();
   const status = store.status();
   const range = `${formatTime(lo)}–${formatTime(hi)}`;
-  $('time-help').textContent = feedback.time && !parseTime(feedback.time) ? 'Write it as minutes:seconds, for example 3:15.'
-    : status === 'unknown' ? `From first pour to last drip. Usual for this dose: ${range}.`
-      : `${status === 'ok' ? 'In' : status === 'fast' ? 'Faster than' : 'Slower than'} the ${state.target ? 'target' : 'usual'} range ${range}.`;
+  $('time-help').textContent = status === 'unknown' ? `From first pour to last drip. Usual for a V60: ${range}.`
+      : `${status === 'ok' ? 'In' : status === 'fast' ? 'Faster than' : 'Slower than'} the ${state.target ? 'target' : 'usual V60'} range ${range}.`;
 
   $('target').value = state.target;
   for (const id of ['tf', 'gf', 'limit', 'clickum']) $(id).value = id === 'clickum' ? state.clickUm : state[id];
@@ -70,6 +101,7 @@ function renderControls() {
   $('limit-o').textContent = grindText(state.limit);
   $('clickum-o').textContent = `${state.clickUm} µm`;
   $('toast').hidden = !session.undo;
+  ['temp', 'grind', 'ratio', 'tf', 'gf', 'limit', 'clickum'].forEach((id) => fillTrack($(id)));
 }
 
 function renderAdvice(a) {
@@ -142,7 +174,15 @@ buttons('unit', (v) => store.setSetting('grindUnit', v));
 buttons('taste', (v) => store.setFeedback({ taste: v }));
 buttons('degree', (v) => store.setFeedback({ degree: v }));
 buttons('strength', (v) => store.setFeedback({ strength: v }));
-listen('time', 'change', (e) => store.setFeedback({ time: e.target.value.trim() }));
+/** Minutes and seconds are two numeric fields (a phone's number pad has no ":"). */
+function setTime() {
+  const min = Math.max(0, parseInt($('time-min').value, 10) || 0);
+  const sec = Math.min(59, Math.max(0, parseInt($('time-sec').value, 10) || 0));
+  const total = min * 60 + sec;
+  store.setFeedback({ time: total > 0 && total <= 900 ? formatTime(total) : '' });
+}
+listen('time-min', 'change', setTime);
+listen('time-sec', 'change', setTime);
 listen('target', 'change', (e) => store.setSetting('target', e.target.value.trim()));
 listen('water', 'change', (e) => store.setWater(value(e)));
 listen('water-minus', 'click', () => store.setWater(state.water - 10));

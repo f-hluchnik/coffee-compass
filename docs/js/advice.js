@@ -10,18 +10,14 @@ import { RANGE, TARGET, tds, inRange } from './model.js';
 /** How far one cup moves extraction (% points): about 2 and 4 Comandante clicks. Small steps converge. */
 export const STEP = { little: 0.6, very: 1.2 };
 export const RATIO_STEP = 1;
+export const DARK_MAX_TEMP = 92;
 
 /**
- * A rough total brew time (s) for a pour-over of this dose, from first pour to last drip.
- * It depends a lot on brewer and filter, so the user can replace it with their own target.
+ * Usual total brew time (s) for a V60, from first pour to last drip: 2:45 to 3:30.
+ * Other brewers differ, so the user can set their own target (the window is then ±20 s around it).
  */
-export function timeWindow(dose, target = null) {
-  if (target) return [target - 20, target + 20];
-  const round = (s) => Math.round(s / 5) * 5;
-  const lo = Math.min(240, Math.max(120, round(150 + 3 * (dose - 15))));
-  const hi = Math.min(330, Math.max(165, round(195 + 5 * (dose - 15))));
-  return [lo, hi];
-}
+export const V60_WINDOW = [165, 210];
+export const timeWindow = (target = null) => (target ? [target - 20, target + 20] : V60_WINDOW);
 
 export const timeStatus = (seconds, [lo, hi]) =>
   (!seconds ? 'unknown' : seconds < lo ? 'fast' : seconds > hi ? 'slow' : 'ok');
@@ -152,6 +148,9 @@ export function advise({ model, brew, taste, degree = 'little', strength = 'ok',
   if (!options.length && taste !== 'good') {
     add('gentle', 'Pour more gently', gentler(dosed));
     if (!options.length) notes.push('Grind and temperature are at their limits here. Try a different filter or coffee.');
+  }
+  if (brew.roast === 'dark' && taste !== 'good' && (brew.temp > DARK_MAX_TEMP || options.some((o) => o.recipe.temp > DARK_MAX_TEMP))) {
+    notes.push(`Dark roasts turn harsh and ashy above about ${DARK_MAX_TEMP} °C. Try ${DARK_MAX_TEMP - 4}–${DARK_MAX_TEMP} °C before anything else.`);
   }
   return { headline, why, options, notes };
 }

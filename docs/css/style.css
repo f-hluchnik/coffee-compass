@@ -181,7 +181,6 @@ button:disabled { opacity: .45; cursor: default; }
 .seg { display: inline-flex; background: var(--page); border-radius: 8px; padding: 3px; gap: 2px; }
 .seg button { background: transparent; border: 0; border-radius: 6px; padding: 7px 16px; font-size: .9rem; }
 .seg button[aria-pressed="true"] { background: var(--card); font-weight: 650; box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
-.seg.compact button { padding: 6px 12px; font-size: .84rem; }
 .seg.tiny { padding: 2px; margin-left: 4px; }
 .seg.tiny button { padding: 2px 9px; font-size: .75rem; }
 
@@ -204,8 +203,13 @@ button:disabled { opacity: .45; cursor: default; }
 /* ── Inputs and advice ─────────────────────────────────────────────────── */
 .inputs, .results { display: grid; gap: 20px; align-content: start; }
 .block { display: block; margin-bottom: 6px; }
-.seg.compact { flex-wrap: wrap; }
-.text-input { width: 8rem; font-size: 16px; font-weight: 700; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.seg.compact { display: flex; width: 100%; }
+.seg.compact button { flex: 1; padding: 8px 4px; white-space: nowrap; }
+.time-row { display: flex; align-items: center; gap: 8px; }
+.time-row .text-input { width: 4.5rem; text-align: center; -moz-appearance: textfield; appearance: textfield; }
+.time-row .text-input::-webkit-outer-spin-button, .time-row .text-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.colon { font-size: 1.3rem; font-weight: 700; }
+.text-input { width: 9rem; font-size: 16px; font-weight: 700; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
 .advice h2 { font-size: 1.35rem; margin-bottom: 4px; }
 .advice .primary { margin-top: 16px; }
 .plan-bar { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 10px 14px; margin-top: 12px; background: var(--accent-soft); border-radius: 8px; font-size: .88rem; }
