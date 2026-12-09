@@ -9,8 +9,8 @@ export { layout, buildStatic, buildOverlay };
  * Renders into `svg`. The static layer is rebuilt only when what it depends on changes;
  * the overlay is cheap and rebuilt every time.
  */
-export function createChart(svg, host, { layers = ['#layer-static', '#layer-overlay'] } = {}) {
-  const [staticLayer, overlayLayer] = layers.map((selector) => svg.querySelector(selector));
+export function createChart(svg, host) {
+  const [staticLayer, overlayLayer] = ['#layer-static', '#layer-overlay'].map((selector) => svg.querySelector(selector));
   let cacheKey = '';
   let last = null;
 

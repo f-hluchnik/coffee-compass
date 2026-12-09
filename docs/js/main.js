@@ -1,176 +1,212 @@
-/** Entry point: renders the app and wires user input to the store's actions. */
-import { RANGE } from './model.js';
-import {
-  state, session, currentModel, units, load, save,
-  setPlan, applyOption, undoApplied, setTaste, clearTaste, saveBase, discardPlan,
-  setGrindUnit, setClickUm, setGoal, setIntensity, setWater, tune, toggleDetail, toggleEdit, resetBrew, undoReset, resetTuning,
-} from './store.js';
+/** Entry point: renders the app and wires user input to the store. */
+import { RANGE, STIR_LEVELS } from './model.js';
+import { compensate, formatTime, parseTime } from './advice.js';
+import * as store from './store.js';
 import { createChart } from './chart/index.js';
 import { $ } from './ui/dom.js';
-import { renderControls } from './ui/controls.js';
-import { renderGoals, renderOptions } from './ui/options.js';
-import { renderReadout } from './ui/readout.js';
 import { initTheme } from './ui/theme.js';
-import { initPin } from './ui/pin.js';
+import { signed } from './util.js';
 
+const { state, session, units, dose } = store;
 const chart = createChart($('chart'), $('chart-host'));
-const pinned = createChart($('pin-chart'), $('pin-host'), { layers: ['#pin-static', '#pin-overlay'] });
 
-// ── Rendering ────────────────────────────────────────────────────────────
+const clicks = (n) => `${n} ${Math.abs(n) === 1 ? 'click' : 'clicks'}`;
+const grindText = (um) => (units().inClicks ? clicks(Math.round(units().clicks(um))) : `${Math.round(um)} µm`);
 
-function renderChart() {
-  const ctx = {
-    model: currentModel(), base: state.base, plan: state.plan, limit: state.limit, preview: session.preview,
-    detail: state.detail, clickUm: state.clickUm, grindTag: units().tag, inClicks: units().inClicks,
-  };
-  chart.render(ctx);
-  pinned.render({ ...ctx, detail: false, mini: true });
+/** The lines of one option: only what differs from what was brewed. */
+function changes(brew, to) {
+  const lines = [];
+  if (to.ratio !== brew.ratio) lines.push(`Coffee <b>${dose(brew.ratio).toFixed(1)} → ${dose(to.ratio).toFixed(1)} g</b> (water stays ${state.water} g)`);
+  if (to.grind !== brew.grind) {
+    const d = units().inClicks ? Math.round((to.grind - brew.grind) / state.clickUm) : Math.round(to.grind - brew.grind);
+    const size = units().inClicks ? clicks(Math.abs(d)) : `${Math.abs(d)} µm`;
+    lines.push(`Grind <b>${grindText(brew.grind)} → ${grindText(to.grind)}</b> (${size} ${d > 0 ? 'coarser' : 'finer'})`);
+  }
+  if (to.temp !== brew.temp) lines.push(`Water <b>${brew.temp} → ${to.temp} °C</b>`);
+  if (to.stir !== brew.stir) lines.push(`Stirring <b>${STIR_LEVELS[brew.stir].name} → ${STIR_LEVELS[to.stir].name}</b>`);
+  if (to.pours !== brew.pours) lines.push(`Pours <b>${brew.pours} → ${to.pours}</b>`);
+  return lines;
 }
 
-const optionHandlers = {
-  onApply: (key, recipe) => { applyOption(key, recipe); renderAll(); },
-  onUndo: () => { undoApplied(); renderAll(); },
-  onPreview: (recipe) => { session.preview = recipe; renderChart(); },
-};
+function renderControls() {
+  const { brew, feedback } = state;
+  const u = units();
+  Object.assign($('grind'), u.inClicks
+    ? { min: Math.ceil(RANGE.grind[0] / state.clickUm), max: Math.floor(RANGE.grind[1] / state.clickUm), step: 1 }
+    : { min: RANGE.grind[0], max: RANGE.grind[1], step: 10 });
+  $('grind').value = u.inClicks ? Math.round(u.clicks(brew.grind)) : brew.grind;
+  $('temp').value = brew.temp;
+  $('ratio').value = brew.ratio;
+  $('grind-o').textContent = grindText(brew.grind);
+  $('temp-o').textContent = `${brew.temp} °C`;
+  $('ratio-o').textContent = `1 : ${brew.ratio}`;
+  $('water').value = state.water;
+  $('recipe-line').textContent = `= ${dose().toFixed(1)} g coffee`;
+  $('stir-help').textContent = STIR_LEVELS[brew.stir].desc;
 
-/** Everything. */
-function renderAll() {
-  const model = currentModel();
+  const press = (key, value) => document.querySelectorAll(`[data-${key}]`)
+    .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[key] === String(value))));
+  press('roast', brew.roast);
+  press('pours', brew.pours);
+  press('stir', brew.stir);
+  press('unit', state.grindUnit);
+  press('taste', feedback.taste);
+  press('degree', feedback.degree);
+  press('strength', feedback.strength);
+  $('degree-field').hidden = feedback.taste !== 'sour' && feedback.taste !== 'bitter';
+
+  $('time').value = feedback.time;
+  const [lo, hi] = store.window_();
+  const status = store.status();
+  const range = `${formatTime(lo)}–${formatTime(hi)}`;
+  $('time-help').textContent = feedback.time && !parseTime(feedback.time) ? 'Write it as minutes:seconds, for example 3:15.'
+    : status === 'unknown' ? `From first pour to last drip. Usual for this dose: ${range}.`
+      : `${status === 'ok' ? 'In' : status === 'fast' ? 'Faster than' : 'Slower than'} the ${state.target ? 'target' : 'usual'} range ${range}.`;
+
+  $('target').value = state.target;
+  for (const id of ['tf', 'gf', 'limit', 'clickum']) $(id).value = id === 'clickum' ? state.clickUm : state[id];
+  $('tf-o').textContent = `×${state.tf.toFixed(1)}`;
+  $('gf-o').textContent = `×${state.gf.toFixed(1)}`;
+  $('limit-o').textContent = grindText(state.limit);
+  $('clickum-o').textContent = `${state.clickUm} µm`;
+  $('toast').hidden = !session.undo;
+}
+
+function renderAdvice(a) {
+  const box = $('options');
+  const brew = store.shownBrew();
+  $('advice-title').textContent = a ? a.headline : 'Your next cup';
+  $('advice-why').textContent = a ? a.why : 'Say how it tasted, and the next step appears here.';
+  $('advice-notes').textContent = a ? a.notes.join(' ') : '';
+  $('brew-next').hidden = !a?.options.length;
+  const selected = store.chosen(a);
+  box.replaceChildren(...(a?.options ?? []).map((option, i) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'choice';
+    button.setAttribute('aria-pressed', String(option === selected || option.id === selected.id));
+    const strength = Math.round((option.strengthRel - 1) * 100);
+    const effect = Math.abs(strength) >= 2 ? `<span class="fx">About ${Math.abs(strength)}% ${strength > 0 ? 'stronger' : 'weaker'}</span>` : '';
+    button.innerHTML = `<span class="rank">${i ? 'Or' : 'Recommended'}</span><span class="choice-title">${option.title}</span>`
+      + changes(brew, option.recipe).map((line) => `<span>${line}</span>`).join('') + effect;
+    button.addEventListener('click', () => { store.choose(option.id); render(); });
+    return button;
+  }));
+  $('one-only').hidden = (a?.options.length ?? 0) < 2;
+}
+
+function renderMap(a) {
+  const model = store.currentModel();
+  const base = store.shownBrew();
+  const plan = session.explore ?? store.chosen(a)?.recipe ?? base;
+  chart.render({
+    model, base, plan, limit: state.limit, clickUm: state.clickUm, inClicks: units().inClicks,
+    grindTag: grindText, compensate: Boolean(session.explore),
+  });
+
+  const rate = model.solve.grind({ ...base, temp: base.temp + 1 }, model.ey(base)) - base.grind;
+  const amount = units().inClicks ? `${(rate / state.clickUm).toFixed(1)} clicks` : `${Math.round(rate)} µm`;
+  $('rule').textContent = `Same extraction, different grind: 1 °C hotter goes with about ${amount} coarser.`;
+
+  $('explore-bar').hidden = !session.explore;
+  if (!session.explore) { $('explore-text').textContent = ''; return; }
+  const c = compensate(model, base, plan, { grindStep: units().step, limit: state.limit });
+  const fixes = [c.grind !== null && `grind ${grindText(c.grind)}`, c.temp !== null && `water ${c.temp} °C`].filter(Boolean);
+  const effect = Math.abs(c.dEy) < 0.25 ? 'about the same extraction' : `${signed(c.dEy)} points of extraction (${c.dEy > 0 ? 'toward bitter' : 'toward sour'})`;
+  $('explore-text').textContent = `${grindText(plan.grind)} at ${plan.temp} °C: ${effect}.`
+    + (Math.abs(c.dEy) >= 0.25 && fixes.length ? ` To cancel that, use ${fixes.join(' or ')}.` : '');
+}
+
+function render() {
   renderControls();
-  renderGoals({ onPick: (id) => { setGoal(id); renderAll(); } });
-  renderOptions(model, optionHandlers);
-  renderReadout(model);
-  renderChart();
-  save();
+  const a = store.advice();
+  renderAdvice(a);
+  renderMap(a);
+  store.save();
 }
 
-/** After a change to the plan only: the options depend on the current brew, not the plan. */
-function renderPlan() {
-  renderControls();
-  renderReadout(currentModel());
-  renderChart();
-  save();
-}
+// ── Input ────────────────────────────────────────────────────────────────
 
-/** A manual edit. If an option was applied, its card has to flip back from "Undo", so redraw the options too. */
-function edit(patch) {
-  const hadApplied = Boolean(session.applied);
-  setPlan(patch);
-  if (hadApplied) renderAll(); else renderPlan();
-}
+const listen = (id, event, handler) => $(id).addEventListener(event, (e) => { handler(e); render(); });
+const buttons = (key, handler) => document.querySelectorAll(`[data-${key}]`)
+  .forEach((el) => el.addEventListener('click', () => { handler(el.dataset[key]); render(); }));
+const value = (e) => parseFloat(e.target.value);
 
-// ── Controls ─────────────────────────────────────────────────────────────
+listen('temp', 'input', (e) => store.setBrew({ temp: value(e) }));
+listen('grind', 'input', (e) => store.setBrew({ grind: units().inClicks ? value(e) * state.clickUm : value(e) }));
+listen('ratio', 'input', (e) => store.setBrew({ ratio: value(e) }));
+buttons('roast', (v) => store.setBrew({ roast: v }));
+buttons('pours', (v) => store.setBrew({ pours: Number(v) }));
+buttons('stir', (v) => store.setBrew({ stir: Number(v) }));
+buttons('unit', (v) => store.setSetting('grindUnit', v));
+buttons('taste', (v) => store.setFeedback({ taste: v }));
+buttons('degree', (v) => store.setFeedback({ degree: v }));
+buttons('strength', (v) => store.setFeedback({ strength: v }));
+listen('time', 'change', (e) => store.setFeedback({ time: e.target.value.trim() }));
+listen('target', 'change', (e) => store.setSetting('target', e.target.value.trim()));
+listen('water', 'change', (e) => store.setWater(value(e)));
+listen('water-minus', 'click', () => store.setWater(state.water - 10));
+listen('water-plus', 'click', () => store.setWater(state.water + 10));
+for (const id of ['tf', 'gf', 'limit']) listen(id, 'input', (e) => store.setSetting(id, value(e)));
+listen('clickum', 'input', (e) => store.setSetting('clickUm', value(e)));
+listen('brew-next', 'click', () => store.brewNext());
+listen('reset', 'click', () => store.resetAll());
+listen('toast-undo', 'click', () => store.undo());
+listen('explore-clear', 'click', () => store.explore(null));
 
-const listen = (id, event, handler) => $(id).addEventListener(event, handler);
-const onClick = (selector, handler) => document.querySelectorAll(selector).forEach((el) => el.addEventListener('click', () => handler(el)));
-const int = (e) => parseInt(e.target.value, 10);
-
-listen('temp', 'input', (e) => edit({ temp: int(e) }));
-listen('grind', 'input', (e) => {
-  const value = parseFloat(e.target.value);
-  edit({ grind: units().inClicks ? Math.round(value) * state.clickUm : value });
-});
-listen('ratio', 'input', (e) => edit({ ratio: parseFloat(e.target.value) }));
-listen('pours', 'input', (e) => edit({ pours: int(e) }));
-listen('stir', 'input', (e) => edit({ stir: int(e) }));
-onClick('[data-roast]', (el) => edit({ roast: el.dataset.roast }));
-onClick('[data-unit]', (el) => { setGrindUnit(el.dataset.unit); renderAll(); });
-
-const changeWater = (grams) => { setWater(grams); renderAll(); };
-listen('water', 'change', (e) => changeWater(parseFloat(e.target.value)));
-listen('water-minus', 'click', () => changeWater(state.water - 10));
-listen('water-plus', 'click', () => changeWater(state.water + 10));
-
-listen('taste', 'input', (e) => { setTaste(int(e)); renderAll(); });
-listen('taste-clear', 'click', () => { clearTaste(); renderAll(); });
-
-onClick('[data-int]', (el) => { setIntensity(el.dataset.int); renderAll(); });
-listen('detail', 'click', () => { toggleDetail(); renderAll(); });
-listen('edit', 'click', () => { toggleEdit(); renderControls(); save(); });
-
-for (const id of ['save-base', 'save-plan']) listen(id, 'click', () => { saveBase(); renderAll(); });
-for (const id of ['to-base', 'back-now']) listen(id, 'click', () => { discardPlan(); renderAll(); });
-listen('reset-tuning', 'click', () => { resetTuning(); renderAll(); });
-
-// Reset to the defaults: the Reset button and the page title do the same. A toast offers Undo, since the title is easy to hit by accident.
-let toastTimer;
-function hideToast() { $('toast').hidden = true; clearTimeout(toastTimer); }
-function resetToDefaults() {
-  resetBrew();
-  renderAll();
-  $('toast').hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(hideToast, 8000);
-  toastTimer?.unref?.();                                  // (Node only: lets the tests exit)
-}
-for (const id of ['reset', 'title-reset']) listen(id, 'click', resetToDefaults);
-listen('toast-undo', 'click', () => { undoReset(); hideToast(); renderAll(); });
-
-for (const [id, key] of [['tf', 'tf'], ['gf', 'gf'], ['limit', 'limit']]) {
-  listen(id, 'input', (e) => { tune(key, parseFloat(e.target.value)); renderAll(); });
-}
-listen('clickum', 'input', (e) => { setClickUm(int(e)); renderAll(); });
-
-// ── The map: drag the plan (pointer events cover mouse, touch and pen), or use the arrow keys ──
+// ── The map: drag the dot, tap, or use the arrow keys to explore ─────────
 
 const svg = $('chart');
 let dragging = false;
-
-function dragTo(e) {
-  // The dot sits at the plan's equivalent grind (grind · k); invert that to get the plan's own grind.
-  const k = currentModel().shift(state.base, state.plan);
-  const { grind, temp } = chart.pick(e.clientX, e.clientY, { grindStep: 1, tempStep: 1 });
-  edit({ grind: units().snap(grind / k), temp });
-}
-// A finger has to be able to scroll the page across the map. So touch drags only when it starts on the
-// plan dot; anywhere else, a tap moves the plan and a swipe scrolls. The mouse drags from anywhere.
 let tap = null;
-function startDrag(e) {
-  dragging = true;
-  svg.setAttribute('data-drag', 'true');
-  svg.setPointerCapture(e.pointerId);
-  if (e.pointerType !== 'touch') svg.focus({ preventScroll: true });   // no keyboard on a phone, so no focus ring
-}
-function endDrag() { dragging = false; tap = null; svg.setAttribute('data-drag', 'false'); }
 
+function moveTo(e) {
+  const from = session.explore ?? store.chosen()?.recipe ?? store.shownBrew();
+  // The dot sits at the plan's equivalent grind (grind · k); invert that to get the real grind.
+  const k = store.currentModel().shift(store.shownBrew(), from);
+  const { grind, temp } = chart.pick(e.clientX, e.clientY, { grindStep: 1, tempStep: 1 });
+  store.explore({ grind: units().snap(grind / k), temp });
+  render();
+}
+const endDrag = () => { dragging = false; tap = null; svg.setAttribute('data-drag', 'false'); };
+const startDrag = (e) => { dragging = true; svg.setAttribute('data-drag', 'true'); svg.setPointerCapture(e.pointerId); };
+
+// Touch must still be able to scroll: it drags only from the dot; elsewhere a tap moves and a swipe scrolls.
 svg.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'touch' || e.pointerType === 'pen') {
-    if (chart.nearPlan(e.clientX, e.clientY)) startDrag(e);       // grabbing the dot does not move it yet
+    if (chart.nearPlan(e.clientX, e.clientY)) startDrag(e);
     else tap = { id: e.pointerId, x: e.clientX, y: e.clientY };
     return;
   }
   startDrag(e);
-  dragTo(e);
+  moveTo(e);
 });
-svg.addEventListener('pointermove', (e) => { if (dragging) dragTo(e); });
+svg.addEventListener('pointermove', (e) => { if (dragging) moveTo(e); });
 svg.addEventListener('pointerup', (e) => {
-  if (tap && tap.id === e.pointerId && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) dragTo(e);
+  if (tap && tap.id === e.pointerId && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) moveTo(e);
   endDrag();
 });
-svg.addEventListener('pointercancel', endDrag);                   // the browser took the gesture to scroll
+svg.addEventListener('pointercancel', endDrag);
 svg.addEventListener('touchstart', (e) => {
   const [t] = e.touches;
   if (e.touches.length === 1 && chart.nearPlan(t.clientX, t.clientY)) e.preventDefault();
 }, { passive: false });
 svg.addEventListener('touchmove', (e) => { if (dragging) e.preventDefault(); }, { passive: false });
 svg.addEventListener('keydown', (e) => {
-  const big = e.shiftKey ? 5 : 1;
-  const { plan } = state;
+  const plan = session.explore ?? store.chosen()?.recipe ?? store.shownBrew();
   const u = units();
   const move = {
-    ArrowLeft: { grind: u.snap(plan.grind - u.step * big) },
-    ArrowRight: { grind: u.snap(plan.grind + u.step * big) },
-    ArrowUp: { temp: Math.min(RANGE.temp[1], plan.temp + big) },
-    ArrowDown: { temp: Math.max(RANGE.temp[0], plan.temp - big) },
+    ArrowLeft: { grind: u.snap(plan.grind - u.step) },
+    ArrowRight: { grind: u.snap(plan.grind + u.step) },
+    ArrowUp: { temp: Math.min(RANGE.temp[1], plan.temp + 1) },
+    ArrowDown: { temp: Math.max(RANGE.temp[0], plan.temp - 1) },
   }[e.key];
   if (!move) return;
   e.preventDefault();
-  edit(move);
+  store.explore(move);
+  render();
 });
 
-// ── Start ────────────────────────────────────────────────────────────────
-
-load();
+store.load();
 initTheme();
-renderAll();
-initPin();
+render();
