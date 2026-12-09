@@ -95,3 +95,18 @@ test('flat, sour cup: stir more (then pour more) is offered, but not when it ran
   assert.equal(run('sour', { time: 'slow' }).options.some((o) => o.id === 'agitate'), false);
   assert.equal(run('bitter').options.some((o) => o.id === 'agitate'), false);
 });
+
+test('a sour or bitter cup lies outside the balanced band, and the advice brings it inside', () => {
+  for (const taste of ['sour', 'bitter']) for (const degree of ['little', 'very']) {
+    const model = modelFor(taste, degree);
+    const ey = model.ey(brew);
+    assert.ok(ey < TARGET.low || ey > TARGET.high, `${taste}/${degree} at ${ey}`);
+    for (const o of run(taste, { degree }).options.filter((x) => x.id !== 'agitate' && x.id !== 'gentle')) {
+      assert.ok(o.ey >= TARGET.low && o.ey <= TARGET.high, `${taste}/${degree} ${o.id} lands at ${o.ey}`);
+    }
+  }
+});
+
+test('"very" asks for a bigger change than "a little"', () => {
+  assert.ok(first(run('bitter', { degree: 'very' })).grind > first(run('bitter')).grind);
+});

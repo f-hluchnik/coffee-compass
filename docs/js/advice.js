@@ -1,14 +1,20 @@
 /**
  * advice.js: from "this is what I brewed and how it went" to "change this next". Pure functions.
  *
- * Taste says which way extraction has to move. Brew time is the second clue: it says whether grind
+ * Taste says which way extraction has to move (the cup is placed just outside the balanced band,
+ * and the advice aims for the inside of it). Brew time is the second clue: it says whether grind
  * is the right lever (it agrees with the taste) or whether the water probably ran unevenly (it
  * contradicts the taste). Strength is a separate question, answered with the dose.
  */
 import { RANGE, TARGET, tds, inRange } from './model.js';
 
-/** How far one cup moves extraction (% points): about 2 and 4 Comandante clicks. Small steps converge. */
-export const STEP = { little: 0.6, very: 1.2 };
+/**
+ * How far outside the balanced band (% points of extraction) a cup that is "a little" or "very"
+ * sour or bitter sits. "Too bitter" means the cup is over the edge, so the map must show it there.
+ */
+export const OUTSIDE = { little: 0.3, very: 1.0 };
+/** The next cup aims this far from the centre of the band, away from the complaint (inside the band, not at its edge). */
+export const AIM = 0.8;
 export const RATIO_STEP = 1;
 export const DARK_MAX_TEMP = 92;
 
@@ -30,10 +36,10 @@ export function parseTime(text) {
 }
 export const formatTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-/** Where the tasted cup sits on the map, so that `STEP` brings it to the middle of the balanced zone. */
+/** Where the tasted cup sits on the map: sour and bitter cups lie outside the balanced band. */
 export function tastedEy(taste, degree) {
-  if (taste === 'sour') return TARGET.center - STEP[degree];
-  if (taste === 'bitter') return TARGET.center + STEP[degree];
+  if (taste === 'sour') return TARGET.low - OUTSIDE[degree];
+  if (taste === 'bitter') return TARGET.high + OUTSIDE[degree];
   return TARGET.center;
 }
 
@@ -87,8 +93,7 @@ export function advise({ model, brew, taste, degree = 'little', strength = 'ok',
     return { ...r, temp: t };
   };
   /** Coarser (+1) or finer (−1) with temperature making up for it: the same extraction, another flow. */
-  const paired = (r, direction) => {
-    const target = TARGET.center;
+  const paired = (r, direction, target = TARGET.center) => {
     const tries = [2, 3, 4].map((n) => tempTo({ ...r, grind: r.grind + direction * n * grindStep }, target))
       .filter(usable);
     tries.sort((a, b) => Math.abs(model.ey(a) - target) - Math.abs(model.ey(b) - target));
@@ -98,7 +103,7 @@ export function advise({ model, brew, taste, degree = 'little', strength = 'ok',
   let headline, why;
   if (taste === 'sour' || taste === 'bitter') {
     const sour = taste === 'sour';
-    const target = TARGET.center;
+    const target = sour ? TARGET.center - AIM : TARGET.center + AIM;
     const grindDir = sour ? -1 : 1;          // finer for sour, coarser for bitter
     const tempDir = sour ? 1 : -1;
     const grind = () => add('grind', sour ? 'Grind finer' : 'Grind coarser', grindTo(dosed, target, grindDir));
@@ -111,7 +116,7 @@ export function advise({ model, brew, taste, degree = 'little', strength = 'ok',
     if (contradicts) {
       temp();
       if (sour) {
-        add('paired', 'Grind coarser and use hotter water', paired(dosed, 1));
+        add('paired', 'Grind coarser and use hotter water', paired(dosed, 1, target));
         notes.push('Sour but slow often means the bed clogged and water found shortcuts. Grinding finer would likely make that worse, so use heat for extraction. A coarser grind with hotter water fixes the flow and keeps extraction.');
       } else {
         add('gentle', 'Pour more gently', gentler(dosed));
