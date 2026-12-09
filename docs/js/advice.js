@@ -44,6 +44,13 @@ export function gentler(r) {
   return null;
 }
 
+/** One step more agitation: stirring first, then pours (never above the slider limits). */
+export function livelier(r) {
+  if (r.stir < RANGE.stir[1]) return { ...r, stir: r.stir + 1 };
+  if (r.pours < RANGE.pours[1]) return { ...r, pours: r.pours + 1 };
+  return null;
+}
+
 /**
  * Advice for the next cup.
  * `model` must be anchored so that `brew` sits at `tastedEy`. `grindStep` is one click (or 10 µm).
@@ -114,6 +121,11 @@ export function advise({ model, brew, taste, degree = 'little', strength = 'ok',
     } else {
       grind();
       temp();
+      // A flat, sour cup can also get more contact: stir more, or pour in one more stage.
+      if (sour && time !== 'slow') {
+        const more = livelier(dosed);
+        add('agitate', more && more.stir !== dosed.stir ? 'Stir a bit more' : 'Pour in one more stage', more);
+      }
       if (time === (sour ? 'fast' : 'slow')) notes.push(`Your brew time agrees: it ran ${time}, so grind is the first thing to change.`);
     }
   } else if (taste === 'both') {

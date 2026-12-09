@@ -108,7 +108,7 @@ function renderAdvice(a) {
   const box = $('options');
   const brew = store.shownBrew();
   $('advice-title').textContent = a ? a.headline : 'Your next cup';
-  $('advice-why').textContent = a ? a.why : 'Say how it tasted, and the next step appears here.';
+  $('advice-why').textContent = a ? a.why : 'Say how it tasted to see your next step.';
   $('advice-notes').textContent = a ? a.notes.join(' ') : '';
   $('brew-next').hidden = !a?.options.length;
   const selected = store.chosen(a);
@@ -119,7 +119,7 @@ function renderAdvice(a) {
     button.setAttribute('aria-pressed', String(option === selected || option.id === selected.id));
     const strength = Math.round((option.strengthRel - 1) * 100);
     const effect = Math.abs(strength) >= 2 ? `<span class="fx">About ${Math.abs(strength)}% ${strength > 0 ? 'stronger' : 'weaker'}</span>` : '';
-    button.innerHTML = `<span class="rank">${i ? 'Or' : 'Recommended'}</span><span class="choice-title">${option.title}</span>`
+    button.innerHTML = `<span class="rank">${i ? 'Alternative' : 'Recommended'}</span><span class="choice-title">${option.title}</span>`
       + changes(brew, option.recipe).map((line) => `<span>${line}</span>`).join('') + effect;
     button.addEventListener('click', () => { store.choose(option.id); render(); });
     return button;

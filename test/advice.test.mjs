@@ -85,3 +85,13 @@ test('dark roast: warns about hot water, only when the cup is not already good',
   assert.doesNotMatch(run('good', { brew: dark }).notes.join(' '), /Dark roasts/);
   assert.doesNotMatch(run('bitter', { brew }).notes.join(' '), /Dark roasts/);
 });
+
+test('flat, sour cup: stir more (then pour more) is offered, but not when it ran slow', () => {
+  const stir = run('sour').options.find((o) => o.id === 'agitate');
+  assert.equal(stir.recipe.stir, 2);
+  assert.equal(stir.title, 'Stir a bit more');
+  const pours = run('sour', { brew: { ...brew, stir: 3 } }).options.find((o) => o.id === 'agitate');
+  assert.equal(pours.recipe.pours, 4);
+  assert.equal(run('sour', { time: 'slow' }).options.some((o) => o.id === 'agitate'), false);
+  assert.equal(run('bitter').options.some((o) => o.id === 'agitate'), false);
+});
