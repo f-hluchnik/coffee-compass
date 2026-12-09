@@ -1,9 +1,8 @@
 # Coffee Compass
 
-A small interactive app for filter coffee. Say what you want from your cup (stronger, weaker, more acidic,
-less acidic, sweeter) and it works out what to change (grind, temperature, dose, stirring or pours) and what to
-compensate so that extraction stays the same. Plain HTML, CSS and JavaScript: no build step, no dependencies,
-no external requests. No refractometer needed.
+A small app for dialling in pour-over coffee. Enter what you brewed, how long it took and how it tasted; it says
+what to change for the next cup, and shows that move on an extraction map. Plain HTML, CSS and JavaScript:
+no build step, no dependencies, no external requests. No refractometer needed.
 
 ## Deploy to GitHub Pages
 
@@ -22,22 +21,21 @@ npm start     # http://localhost:8080 (ES modules do not work over file://)
 
 ## How to use it
 
-- **Reset** (and a click on the page title) brings back the defaults: light roast, 94 °C, 22 clicks, 1:15, 300 g water, 3 pours with a swirl. It clears the taste and the goal, keeps your fine-tuning, and offers Undo for a few seconds.
-- Set the sliders to what you brew and press **Save as my current brew**. The card collapses to one line; **Edit** opens it again.
-- Every setting moves in real steps (dots under each slider). Grind is in Comandante C40 clicks (about 30 µm each, changeable under Fine-tune) with microns next to it. Water is a number field with − and + buttons. Pours and stirring live in a collapsed *Pouring technique* section.
-- Say how that coffee tastes. Without measurements this anchors the map to your palate. The taste belongs to the brew you tasted: when you adopt an untasted plan as your current brew, the taste is cleared but the map stays where it is. Taste the new brew and set it again to re-anchor.
-- Goals are two dials: Weaker | Stronger, and Less acidic | Sweeter | More acidic. Acidic and bitter are one dial (extraction), so there is no separate "less bitter" goal. Sweeter sits in the middle: sweetness peaks mid-band. It also weakens the brew slightly, but never below a floor (TDS about 1.15%), so repeated use converges.
-- Pick a goal to get up to three options with concrete numbers. Hover to preview on the map, **Use in plan** applies one and **Undo** reverts it.
-- Or move the plan yourself (sliders, dragging the dot, arrow keys). The sentence under the map says what to adjust to keep the extraction of your current brew.
-- On a phone, once the map scrolls out of view a small copy stays pinned at the top; tap it to jump back.
-- **Details** (switch, top right of the map) adds contour labels, the numbers and a rule of thumb for trading grind against temperature.
+1. **What you brewed:** grind, temperature, ratio, water, pours, stirring, roast.
+2. **How did it go:** brew time (optional), taste, strength.
+3. **Next cup:** a recommended change and, where there is one, an alternative. Pick one, not both.
+4. **I'll brew this next** makes it your brew and clears the feedback, ready for the next tasting.
 
-### Reading the map
+| You say | First suggestion |
+|---|---|
+| Too sour | Grind finer (or hotter water). If it was also slow: hotter water, not finer. |
+| Too bitter | Grind coarser (or cooler water). If it was also fast: cooler water first. |
+| Sour and bitter | Grind a bit coarser or pour more gently. |
+| Good | Keep it. If the time is off: move grind and temperature together. |
+| Too weak / strong | Change the dose; grind or temperature keeps extraction in place. |
 
-The map shows the field of your *current brew's* settings. Grind and temperature are its axes. A change of dose,
-pours, stirring or roast cannot be drawn on those axes, but every one of them acts like a grind move (they all enter the
-model additively, so they rescale the grind axis). The plan is therefore drawn at its **equivalent grind**, and a small
-tag says so. Dragging the dot converts back to the plan's real grind.
+The map's axes are grind and temperature. Drag the dot to try other settings; the text says how to cancel the effect.
+Dose, pours, stirring and roast are drawn as an equivalent grind.
 
 ## Code
 
@@ -45,16 +43,14 @@ tag says so. Dragging the dot converts back to the plan's real grind.
 docs/
   index.html, css/style.css
   js/
-    model.js      the extraction model, pure math (+ shift: other settings as an equivalent grind)
-    taste.js      taste anchors and the plain-language profile of an extraction level
-    goals.js      what each goal means (extraction and strength targets)
-    advisor.js    goals → options, compensation, rule of thumb
-    units.js      grind as clicks or microns
+    model.js      the extraction model, pure math
+    advice.js     taste, brew time and strength → the next cup
     store.js      state, persistence and the rules that change it (no DOM)
-    chart/        the map as SVG strings: geometry, static layer, overlay, and the DOM glue
-    ui/           rendering of controls, options and readout; theme; tiny DOM helpers
-    main.js       wires events to the store's actions and renders
-test/             unit tests, store tests, chart tests, CSS guards, whole-app tests in a strict fake DOM
+    units.js      grind as clicks or microns
+    chart/        the map as SVG strings
+    ui/           theme and tiny DOM helpers
+    main.js       rendering and events
+test/             model, advice, chart, whole-app (strict fake DOM), CSS and privacy tests
 test-helpers/     the fake DOM (children behave like HTMLCollection; unknown element ids throw)
 ```
 

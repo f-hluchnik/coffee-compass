@@ -4,8 +4,6 @@ import { RANGE } from '../model.js';
 export const PAD = { top: 14, right: 18, bottom: 62, left: 52 };
 /** On a phone every pixel of margin is taken from the data. */
 export const PAD_COMPACT = { top: 10, right: 14, bottom: 56, left: 46 };
-/** The pinned map has room for a few ticks and nothing else. */
-export const PAD_MINI = { top: 8, right: 14, bottom: 18, left: 34 };
 export const isCompact = (w) => w < 520;
 export const [G0, G1] = RANGE.grind;
 export const [T0, T1] = RANGE.temp;
@@ -15,14 +13,13 @@ export const clampTemp = (t) => (t >= T1 ? T1 : t <= T0 ? T0 : t);       // Infi
 export const fmt = (v) => (Number.isFinite(v) ? v.toFixed(1) : '0');
 
 /** Pixel ↔ data conversion for a map of the given size. */
-export function layout(w, h, mini = false) {
-  const compact = mini || isCompact(w);
-  const pad = mini ? PAD_MINI : compact ? PAD_COMPACT : PAD;
+export function layout(w, h) {
+  const compact = isCompact(w);
+  const pad = compact ? PAD_COMPACT : PAD;
   const plotW = Math.max(10, w - pad.left - pad.right);
   const plotH = Math.max(10, h - pad.top - pad.bottom);
   return {
-    w, h, plotW, plotH, compact, mini,
-    id: (name) => (mini ? `${name}-mini` : name),     // SVG ids are global: the two maps must not share them
+    w, h, plotW, plotH, compact,
     x: (g) => pad.left + ((g - G0) / (G1 - G0)) * plotW,
     y: (t) => pad.top + ((T1 - t) / (T1 - T0)) * plotH,
     g: (px) => G0 + ((px - pad.left) / plotW) * (G1 - G0),

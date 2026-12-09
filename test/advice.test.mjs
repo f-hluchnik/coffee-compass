@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createModel, offsetFor, RANGE, TARGET } from '../docs/js/model.js';
+import { advise, compensate, parseTime, tastedEy, timeStatus, timeWindow } from '../docs/js/advice.js';
+
+const brew = { grind: 660, temp: 94, ratio: 15, pours: 3, stir: 1, roast: 'light' };
+const modelFor = (taste, degree, r = brew) => createModel({ offset: offsetFor(r, tastedEy(taste, degree)) });
+const run = (taste, extra = {}) => {
+  const r = extra.brew ?? brew;
+  return advise({ model: modelFor(taste, extra.degree ?? 'little', r), brew: r, taste, ...extra });
+};
+const first = (a) => a.options[0].recipe;
+
+test('bitter: coarser, or cooler; one lever at a time', () => {
+  const [grind, temp] = run('bitter').options;
+  assert.ok(grind.recipe.grind > brew.grind && grind.recipe.temp === brew.temp);
+  assert.ok(temp.recipe.temp < brew.temp && temp.recipe.grind === brew.grind);
+});
+
+test('sour: finer first; "very" moves further than "a little"', () => {
+  assert.ok(first(run('sour')).grind < brew.grind);
+  assert.ok(first(run('sour', { degree: 'very' })).grind < first(run('sour')).grind);
+});
+
+test('sour but slow: do not grind finer', () => {
+  const a = run('sour', { time: 'slow' });
+  assert.ok(a.options.every((o) => o.recipe.grind >= brew.grind));
+  assert.ok(first(a).temp > brew.temp);
+  const paired = a.options.find((o) => o.id === 'paired').recipe;
+  assert.ok(paired.grind > brew.grind && paired.temp > brew.temp);
+});
+
+test('bitter but fast: temperature first', () => {
+  assert.ok(first(run('bitter', { time: 'fast' })).temp < brew.temp);
+});
+
+test('sour and bitter: coarser or gentler, never finer', () => {
+  const [grind, gentle] = run('both').options;
+  assert.equal(grind.recipe.grind, brew.grind + 60);
+  assert.equal(gentle.recipe.stir, 0);
+});
+
+test('good: keep it; off time offers grind and temperature in the same direction of flow', () => {
+  assert.equal(run('good', { time: 'ok' }).options.length, 0);
+  for (const [time, sign] of [['slow', 1], ['fast', -1]]) {
+    const o = run('good', { time }).options[0];
+    assert.equal(Math.sign(o.recipe.grind - brew.grind), sign);
+    assert.equal(Math.sign(o.recipe.temp - brew.temp), sign);        // coarser goes with hotter
+    assert.ok(Math.abs(o.ey - TARGET.center) < 0.25);
+  }
+});
+
+test('strength changes the dose and keeps extraction in place', () => {
+  const o = run('good', { strength: 'weak' }).options[0];
+  assert.equal(o.recipe.ratio, 14);
+  assert.ok(Math.abs(o.ey - TARGET.center) < 0.25);
+  assert.ok(o.strengthRel > 1.04);
+});
+
+test('never advises a finer grind inside the clogging zone, or anything off the scales', () => {
+  const fine = { ...brew, grind: 420, temp: 100 };
+  const a = run('sour', { brew: fine });
+  assert.ok(a.options.every((o) => o.recipe.grind >= 410 && o.recipe.temp <= RANGE.temp[1]));
+  assert.ok(a.options.length || a.notes.length);
+});
+
+test('compensate leaves out changes of zero and grinds below the limit', () => {
+  const m = createModel();
+  assert.equal(compensate(m, brew, { ...brew, pours: 4 }).temp, null);
+  assert.equal(compensate(m, { ...brew, grind: 450, temp: 85 }, { ...brew, grind: 450, temp: 83 + 2, ratio: 12 }, { limit: 440 }).grind, null);
+});
+
+test('brew time: parsing and windows', () => {
+  assert.deepEqual(['3:15', '315', '3.15', '3', 'abc', '3:99', ''].map(parseTime), [195, 195, 195, 180, null, null, null]);
+  assert.deepEqual(timeWindow(20), [165, 220]);
+  assert.deepEqual(timeWindow(20, 200), [180, 220]);
+  assert.equal(timeStatus(150, [165, 220]), 'fast');
+  assert.equal(timeStatus(null, [165, 220]), 'unknown');
+});

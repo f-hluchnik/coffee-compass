@@ -1,0 +1,42 @@
+// The whole app in a strict fake DOM: real model, real rendering, real event wiring.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadApp } from '../test-helpers/dom.mjs';
+
+const { $, store, pick } = await loadApp();
+const options = () => Array.from($('options').children);
+const saved = () => JSON.parse(store.get('kompas-v5'));
+
+test('advice follows the controls on screen, with nothing to save first', () => {
+  assert.equal(options().length, 0);
+  $('grind').fire('input', { target: { value: '30' } });
+  pick('taste', 'bitter').fire('click');
+  assert.match(options()[0].innerHTML, /30 clicks → 3\d clicks/);
+});
+
+test('"I\'ll brew this next" adopts the recipe and forgets the old taste; Undo restores', () => {
+  $('time').fire('change', { target: { value: '4:30' } });
+  $('brew-next').fire('click');
+  assert.ok(saved().brew.grind > 900);
+  assert.equal(saved().feedback.taste, null);
+  assert.equal(saved().feedback.time, '');
+  $('toast-undo').fire('click');
+  assert.equal(saved().brew.grind, 900);
+  assert.equal(saved().feedback.taste, 'bitter');
+});
+
+test('switching units does not change the stored grind', () => {
+  pick('unit', 'um').fire('click');
+  $('grind').fire('input', { target: { value: '650' } });
+  pick('unit', 'clicks').fire('click');
+  assert.equal(saved().brew.grind, 650);
+});
+
+test('exploring the map shows its effect and can be left', () => {
+  $('chart').fire('keydown', { key: 'ArrowRight' });
+  assert.equal($('explore-bar').hidden, false);
+  assert.match($('explore-text').textContent, /clicks at \d+ °C/);
+  $('explore-clear').fire('click');
+  assert.equal($('explore-bar').hidden, true);
+  assert.doesNotMatch($('layer-overlay').innerHTML + $('rule').textContent, /NaN|undefined/);
+});

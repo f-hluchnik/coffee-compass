@@ -1,0 +1,170 @@
+/**
+ * advice.js: from "this is what I brewed and how it went" to "change this next". Pure functions.
+ *
+ * Taste says which way extraction has to move. Brew time is the second clue: it says whether grind
+ * is the right lever (it agrees with the taste) or whether the water probably ran unevenly (it
+ * contradicts the taste). Strength is a separate question, answered with the dose.
+ */
+import { RANGE, TARGET, tds, inRange } from './model.js';
+
+/** How far one cup moves extraction (% points): about 2 and 4 Comandante clicks. Small steps converge. */
+export const STEP = { little: 0.6, very: 1.2 };
+export const RATIO_STEP = 1;
+
+/**
+ * A rough total brew time (s) for a pour-over of this dose, from first pour to last drip.
+ * It depends a lot on brewer and filter, so the user can replace it with their own target.
+ */
+export function timeWindow(dose, target = null) {
+  if (target) return [target - 20, target + 20];
+  const round = (s) => Math.round(s / 5) * 5;
+  const lo = Math.min(240, Math.max(120, round(150 + 3 * (dose - 15))));
+  const hi = Math.min(330, Math.max(165, round(195 + 5 * (dose - 15))));
+  return [lo, hi];
+}
+
+export const timeStatus = (seconds, [lo, hi]) =>
+  (!seconds ? 'unknown' : seconds < lo ? 'fast' : seconds > hi ? 'slow' : 'ok');
+
+/** "3:15", "3.15", "315" → 195 seconds; plain small numbers are minutes. Anything else → null. */
+export function parseTime(text) {
+  const m = /^\s*(\d{1,2})\s*[:.,]\s*([0-5]\d)\s*$/.exec(text) ?? /^\s*(\d)([0-5]\d)\s*$/.exec(text);
+  const seconds = m ? Number(m[1]) * 60 + Number(m[2]) : /^\s*\d\s*$/.test(text) ? Number(text) * 60 : 0;
+  return seconds > 0 && seconds <= 900 ? seconds : null;
+}
+export const formatTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+/** Where the tasted cup sits on the map, so that `STEP` brings it to the middle of the balanced zone. */
+export function tastedEy(taste, degree) {
+  if (taste === 'sour') return TARGET.center - STEP[degree];
+  if (taste === 'bitter') return TARGET.center + STEP[degree];
+  return TARGET.center;
+}
+
+/** One step less agitation: stirring first, then pours (never below bloom + one pour). */
+export function gentler(r) {
+  if (r.stir > 0) return { ...r, stir: r.stir - 1 };
+  if (r.pours > 2) return { ...r, pours: r.pours - 1 };
+  return null;
+}
+
+/**
+ * Advice for the next cup.
+ * `model` must be anchored so that `brew` sits at `tastedEy`. `grindStep` is one click (or 10 µm).
+ * Returns { headline, why, options: [{ id, title, recipe, ey, strengthRel }], notes }.
+ */
+export function advise({ model, brew, taste, degree = 'little', strength = 'ok', time = 'unknown', grindStep = 30, limit = 410 }) {
+  if (!taste) return null;
+  const eyNow = model.ey(brew);
+  const ratio = Math.min(RANGE.ratio[1], Math.max(RANGE.ratio[0],
+    brew.ratio + (strength === 'weak' ? -RATIO_STEP : strength === 'strong' ? RATIO_STEP : 0)));
+  const dosed = { ...brew, ratio };
+  const doseChanged = ratio !== brew.ratio;
+  const notes = [];
+  const options = [];
+
+  const usable = (r) => r && inRange(r.temp, RANGE.temp) && inRange(r.grind, RANGE.grind)
+    // never advise going (further) into the clogging zone
+    && !(r.grind < limit && r.grind < brew.grind);
+  const add = (id, title, recipe) => {
+    if (!usable(recipe) || options.some((o) => o.id === id)) return;
+    const ey = model.ey(recipe);
+    options.push({ id, title, recipe, ey, strengthRel: tds(ey, recipe.ratio) / tds(eyNow, brew.ratio) });
+  };
+
+  /** Grind (whole steps) that gives `target`; with `force`, at least one step in that direction. */
+  const grindTo = (r, target, force = 0) => {
+    let n = Math.round((model.solve.grind(r, target) - r.grind) / grindStep);
+    if (force && Math.sign(n) !== force) n = force;
+    return { ...r, grind: r.grind + n * grindStep };
+  };
+  const tempTo = (r, target, force = 0) => {
+    let t = Math.round(model.solve.temp(r, target));
+    if (force && Math.sign(t - r.temp) !== force) t = r.temp + force;
+    return { ...r, temp: t };
+  };
+  /** Coarser (+1) or finer (−1) with temperature making up for it: the same extraction, another flow. */
+  const paired = (r, direction) => {
+    const target = TARGET.center;
+    const tries = [2, 3, 4].map((n) => tempTo({ ...r, grind: r.grind + direction * n * grindStep }, target))
+      .filter(usable);
+    tries.sort((a, b) => Math.abs(model.ey(a) - target) - Math.abs(model.ey(b) - target));
+    return tries[0];
+  };
+
+  let headline, why;
+  if (taste === 'sour' || taste === 'bitter') {
+    const sour = taste === 'sour';
+    const target = TARGET.center;
+    const grindDir = sour ? -1 : 1;          // finer for sour, coarser for bitter
+    const tempDir = sour ? 1 : -1;
+    const grind = () => add('grind', sour ? 'Grind finer' : 'Grind coarser', grindTo(dosed, target, grindDir));
+    const temp = () => add('temp', sour ? 'Use hotter water' : 'Use cooler water', tempTo(dosed, target, tempDir));
+    const contradicts = (sour && time === 'slow') || (!sour && time === 'fast');
+
+    headline = sour ? 'Extract a bit more' : 'Extract a bit less';
+    why = sour ? 'Sourness usually means too little was extracted from the coffee.'
+      : 'Bitterness and dryness usually mean too much was extracted.';
+    if (contradicts) {
+      temp();
+      if (sour) {
+        add('paired', 'Grind coarser and use hotter water', paired(dosed, 1));
+        notes.push('Sour but slow often means the bed clogged and water found shortcuts. Grinding finer would likely make that worse, so use heat for extraction. A coarser grind with hotter water fixes the flow and keeps extraction.');
+      } else {
+        add('gentle', 'Pour more gently', gentler(dosed));
+        notes.push('Bitter but fast often means water ran through channels. Check that the bed ends up flat.');
+        grind();
+      }
+    } else {
+      grind();
+      temp();
+      if (time === (sour ? 'fast' : 'slow')) notes.push(`Your brew time agrees: it ran ${time}, so grind is the first thing to change.`);
+    }
+  } else if (taste === 'both') {
+    headline = 'Even out the extraction';
+    why = 'Sour and bitter together (or a drying finish) usually means some grounds gave too much and others too little.';
+    const coarser = { ...dosed, grind: dosed.grind + 2 * grindStep };
+    const soft = gentler(dosed);
+    if (time === 'fast') {
+      add('gentle', 'Pour more gently', soft);
+      notes.push('It also ran fast: pour in slow circles, keep off the paper and level the bed.');
+    } else {
+      add('grind', 'Grind a bit coarser', coarser);
+      add('gentle', 'Pour more gently', soft);
+    }
+    if (!options.length) notes.push('Pour low and slow, wet all the grounds in the bloom and finish with a flat bed.');
+  } else {
+    headline = doseChanged ? 'Same taste, different strength' : 'Keep this recipe';
+    why = doseChanged ? 'Only the dose needs to change. Grind makes up for what the new ratio does to extraction.'
+      : 'It tasted good. That beats any brew time.';
+    if (doseChanged) add('grind', 'Change the dose', grindTo(dosed, TARGET.center));
+    if (doseChanged) add('temp', 'Change the dose, keep the grind', tempTo(dosed, TARGET.center));
+    if (time === 'slow' || time === 'fast') {
+      const slow = time === 'slow';
+      add('paired', slow ? 'Optional: drain faster, same extraction' : 'Optional: drain slower, same extraction',
+        paired(dosed, slow ? 1 : -1));
+      notes.push(`It ran ${time}. Change that only if it bothers you: grind and temperature move together so the cup stays similar.`);
+    }
+  }
+
+  if (doseChanged) notes.push(strength === 'weak' ? 'The extra coffee is for the weak cup.' : 'The smaller dose is for the strong cup.');
+  // Nothing fits inside the limits: the dose and technique are what is left.
+  if (!options.length && taste !== 'good') {
+    add('gentle', 'Pour more gently', gentler(dosed));
+    if (!options.length) notes.push('Grind and temperature are at their limits here. Try a different filter or coffee.');
+  }
+  return { headline, why, options, notes };
+}
+
+/** For exploring the map: what brings `plan` back to the extraction of `brew`. */
+export function compensate(model, brew, plan, { grindStep = 30, limit = 410 } = {}) {
+  const target = model.ey(brew);
+  const dEy = model.ey(plan) - target;
+  const grind = plan.grind + Math.round((model.solve.grind(plan, target) - plan.grind) / grindStep) * grindStep;
+  const temp = Math.round(model.solve.temp(plan, target));
+  return {
+    dEy,
+    grind: grind !== plan.grind && inRange(grind, RANGE.grind) && !(grind < limit) ? grind : null,
+    temp: temp !== plan.temp && inRange(temp, RANGE.temp) ? temp : null,
+  };
+}

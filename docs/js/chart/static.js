@@ -7,8 +7,8 @@ import { G0, G1, T0, T1, layout, tempAt, contourPath, boundary, polygon, clampTe
 
 const decimal = (v, digits = 1) => v.toFixed(digits);
 
-export function buildStatic(w, h, { model, base, limit, detail = false, clickUm = 0, shift = 1, mini = false, inClicks = false }) {
-  const L = layout(w, h, mini);
+export function buildStatic(w, h, { model, base, limit, detail = false, clickUm = 0, shift = 1 }) {
+  const L = layout(w, h);
   const narrow = L.plotW < 420;
   const clogX = L.x(clampGrind(limit * shift));   // clogging depends on the actual grind, so it moves with `shift`
   return [
@@ -18,13 +18,13 @@ export function buildStatic(w, h, { model, base, limit, detail = false, clickUm 
     contours(L, model, base, detail),
     zoneLabels(L, model, base, narrow, clogX),
     cloggingZone(L, clogX, narrow),
-    mini ? miniAxes(L, inClicks ? clickUm : 0) : axes(L, narrow, clickUm),
+    axes(L, narrow, clickUm),
   ].join('');
 }
 
 const defs = (L) => `<defs>
-  <clipPath id="${L.id('plot-clip')}"><rect x="${fmt(L.x(G0))}" y="${fmt(L.y(T1))}" width="${fmt(L.plotW)}" height="${fmt(L.plotH)}"/></clipPath>
-  <pattern id="${L.id('hachure')}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(40)">
+  <clipPath id="plot-clip"><rect x="${fmt(L.x(G0))}" y="${fmt(L.y(T1))}" width="${fmt(L.plotW)}" height="${fmt(L.plotH)}"/></clipPath>
+  <pattern id="hachure" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(40)">
     <line x1="0" y1="0" x2="0" y2="7" class="hachure-line"/>
   </pattern>
 </defs>`;
@@ -33,7 +33,7 @@ function zones(L, model, base) {
   const low = boundary(L, model, base, TARGET.low);
   const high = boundary(L, model, base, TARGET.high);
   const [xL, xR, top, bottom] = [L.x(G0), L.x(G1), L.y(T1), L.y(T0)];
-  return `<g clip-path="url(#${L.id('plot-clip')})">
+  return `<g clip-path="url(#plot-clip)">
     <path class="zone-under" d="${polygon([...low, [xR, bottom], [xL, bottom]])}"/>
     <path class="zone-balanced" d="${polygon([...low, ...high.slice().reverse()])}"/>
     <path class="zone-over" d="${polygon([...high, [xR, top], [xL, top]])}"/>
@@ -65,7 +65,7 @@ function labelPosition(model, base, level, index) {
 }
 
 function contours(L, model, base, detail) {
-  let lines = `<g clip-path="url(#${L.id('plot-clip')})">`;
+  let lines = `<g clip-path="url(#plot-clip)">`;
   let labels = '';
   CONTOUR_LEVELS.forEach((level, i) => {
     const d = contourPath(L, model, base, level);
@@ -108,7 +108,7 @@ function zoneLabels(L, model, base, narrow, clogX) {
 function cloggingZone(L, clogX, narrow) {
   const [xL, top, bottom] = [L.x(G0), L.y(T1), L.y(T0)];
   return `<g class="channel">
-    <rect x="${fmt(xL)}" y="${fmt(top)}" width="${fmt(Math.max(0, clogX - xL))}" height="${fmt(L.plotH)}" fill="url(#${L.id('hachure')})"/>
+    <rect x="${fmt(xL)}" y="${fmt(top)}" width="${fmt(Math.max(0, clogX - xL))}" height="${fmt(L.plotH)}" fill="url(#hachure)"/>
     <line x1="${fmt(clogX)}" y1="${fmt(top)}" x2="${fmt(clogX)}" y2="${fmt(bottom)}" class="channel-edge"/>
     <text class="zone-label zl-bad" transform="translate(${fmt((xL + clogX) / 2)},${fmt((top + bottom) / 2)}) rotate(-90)" text-anchor="middle" dominant-baseline="middle">${narrow ? 'clogging' : 'clogging risk'}</text>
   </g>`;
@@ -134,19 +134,5 @@ function axes(L, narrow, clickUm) {
   s += text('axis-title', xL + L.plotW / 2, L.h - 6, 'middle', `grind size: finer ← → coarser${note}`);
   // On a phone the degree signs on the ticks say enough; the rotated title would cost plot width.
   if (!L.compact) s += `<text class="axis-title" transform="translate(13,${fmt(top + L.plotH / 2)}) rotate(-90)" text-anchor="middle">water temperature (°C)</text>`;
-  return s;
-}
-
-/** Ticks only, with the grind in the unit the sliders use. */
-function miniAxes(L, clickUm) {
-  const [xL, top, bottom] = [L.x(G0), L.y(T1), L.y(T0)];
-  const text = (x, y, anchor, content) => `<text class="tick" x="${fmt(x)}" y="${fmt(y)}" text-anchor="${anchor}" dominant-baseline="middle">${content}</text>`;
-  let s = `<rect class="plot-frame" x="${fmt(xL)}" y="${fmt(top)}" width="${fmt(L.plotW)}" height="${fmt(L.plotH)}"/>`;
-  if (clickUm) {
-    for (let c = Math.ceil(G0 / clickUm / 10) * 10; c * clickUm <= G1; c += 10) s += text(L.x(c * clickUm), bottom + 10, 'middle', `${c} clicks`);
-  } else {
-    for (let g = 500; g < G1; g += 200) s += text(L.x(g), bottom + 10, 'middle', `${g} µm`);
-  }
-  for (let t = 90; t <= T1; t += 5) s += text(xL - 5, L.y(t), 'end', `${t}°`);
   return s;
 }

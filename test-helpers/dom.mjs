@@ -44,13 +44,13 @@ export async function loadApp(seed = null) {
     documentElement: new El('html'),
   };
   const store = new Map();
-  if (seed) store.set('kompas-v4', JSON.stringify(seed));
+  if (seed) store.set('kompas-v5', JSON.stringify(seed));
   globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
   globalThis.window = { matchMedia: () => ({ matches: false, addEventListener() {} }) };
   globalThis.matchMedia = window.matchMedia;
 
   await import('../docs/js/main.js');
   const $ = (id) => (id === 'layer-static' || id === 'layer-overlay' ? els.chart.querySelector('#' + id) : els[id]);
-  const goalBtn = (id) => Array.from($('goals').children).flatMap((g) => Array.from(g.children)).find((b) => b.dataset.goal === id);
-  return { $, store, goalBtn };
+  const pick = (key, value) => document.querySelectorAll(`[data-${key}]`).find((b) => b.dataset[key] === value);
+  return { $, store, pick };
 }
