@@ -19,6 +19,12 @@ test('grid children may shrink, so a wide child never widens the page', () => {
   assert.match(rule('.layout > *'), /min-width: 0/);
 });
 
+test('the recipe strip scrolls sideways inside its own box instead of widening the page', () => {
+  assert.match(rule('.recipes'), /minmax\(0, 1fr\)/);
+  assert.match(rule('.cards'), /overflow-x: auto/);
+  assert.match(rule('.cards'), /min-width: 0/);
+});
+
 test('no rule makes the page itself wider than the screen', () => {
   const declarations = css.split('\n').filter((line) => !line.includes('@media')).join('\n');   // media queries may use min-width
   assert.doesNotMatch(declarations, /min-width:\s*\d{3,}px/);

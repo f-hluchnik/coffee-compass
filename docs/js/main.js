@@ -6,8 +6,9 @@ import { createChart } from './chart/index.js';
 import { $, h } from './ui/dom.js';
 import { initTheme } from './ui/theme.js';
 import { signed } from './util.js';
+import { encodeShare, decodeShare } from './share.js';
 
-const { state, session, units, dose } = store;
+const { state, session, units, dose, cur } = store;
 const chart = createChart($('chart'), $('chart-host'));
 
 /** Dots under a slider mark the values it can take; the track is filled up to the value (CSS reads --f). */
@@ -45,7 +46,7 @@ const grindText = (um) => (units().inClicks ? clicks(Math.round(units().clicks(u
 /** The lines of one option: only what differs from what was brewed. */
 function changes(brew, to) {
   const lines = [];
-  if (to.ratio !== brew.ratio) lines.push(`Coffee <b>${dose(brew.ratio).toFixed(1)} → ${dose(to.ratio).toFixed(1)} g</b> (water stays ${state.water} g)`);
+  if (to.ratio !== brew.ratio) lines.push(`Coffee <b>${dose(brew.ratio).toFixed(1)} → ${dose(to.ratio).toFixed(1)} g</b> (water stays ${cur().water} g)`);
   if (to.grind !== brew.grind) {
     const d = units().inClicks ? Math.round((to.grind - brew.grind) / state.clickUm) : Math.round(to.grind - brew.grind);
     const size = units().inClicks ? clicks(Math.abs(d)) : `${Math.abs(d)} µm`;
@@ -57,8 +58,28 @@ function changes(brew, to) {
   return lines;
 }
 
+const TASTE_WORD = { sour: 'sour', good: 'good', bitter: 'bitter', both: 'sour + bitter' };
+const summary = (r) => [grindText(r.brew.grind), `${r.brew.temp} °C`, `1:${r.brew.ratio}`, TASTE_WORD[r.feedback.taste]].filter(Boolean).join(' · ');
+
+let cardsKey = '';
+function renderRecipes() {
+  const active = cur();
+  const key = JSON.stringify([active.id, units().inClicks, state.clickUm, state.recipes.map((r) => [r.id, r.name, summary(r)])]);
+  if (key !== cardsKey) {                           // rebuilding on every slider tick would drop keyboard focus
+    cardsKey = key;
+    $('recipe-cards').replaceChildren(...state.recipes.map((r) => {
+      const card = h('button', { className: 'rcard', type: 'button', aria: { pressed: r.id === active.id } },
+        h('span', { className: 'rcard-name', text: r.name }), h('span', { className: 'rcard-sub', text: summary(r) }));
+      card.addEventListener('click', () => { store.select(r.id); render(); $('recipe-cards').querySelector('[aria-pressed="true"]')?.focus(); });
+      return card;
+    }));
+  }
+  if (document.activeElement !== $('recipe-name')) $('recipe-name').value = active.name;
+  $('recipe-del').disabled = state.recipes.length < 2;
+}
+
 function renderControls() {
-  const { brew, feedback } = state;
+  const { brew, feedback } = cur();
   const u = units();
   renderDots();
   Object.assign($('grind'), u.inClicks
@@ -70,7 +91,7 @@ function renderControls() {
   $('grind-o').textContent = grindText(brew.grind);
   $('temp-o').textContent = `${brew.temp} °C`;
   $('ratio-o').textContent = `1 : ${brew.ratio}`;
-  $('water').value = state.water;
+  $('water').value = cur().water;
   $('recipe-line').textContent = `= ${dose().toFixed(1)} g coffee`;
   $('stir-help').textContent = STIR_LEVELS[brew.stir].desc;
 
@@ -101,6 +122,7 @@ function renderControls() {
   $('limit-o').textContent = grindText(state.limit);
   $('clickum-o').textContent = `${state.clickUm} µm`;
   $('toast').hidden = !session.undo;
+  $('toast-text').textContent = session.undoText;
   ['temp', 'grind', 'ratio', 'tf', 'gf', 'limit', 'clickum'].forEach((id) => fillTrack($(id)));
 }
 
@@ -150,6 +172,7 @@ function renderMap(a) {
 }
 
 function render() {
+  renderRecipes();
   renderControls();
   const a = store.advice();
   renderAdvice(a);
@@ -185,12 +208,17 @@ listen('time-min', 'change', setTime);
 listen('time-sec', 'change', setTime);
 listen('target', 'change', (e) => store.setSetting('target', e.target.value.trim()));
 listen('water', 'change', (e) => store.setWater(value(e)));
-listen('water-minus', 'click', () => store.setWater(state.water - 10));
-listen('water-plus', 'click', () => store.setWater(state.water + 10));
+listen('water-minus', 'click', () => store.setWater(cur().water - 10));
+listen('water-plus', 'click', () => store.setWater(cur().water + 10));
 for (const id of ['tf', 'gf', 'limit']) listen(id, 'input', (e) => store.setSetting(id, value(e)));
 listen('clickum', 'input', (e) => store.setSetting('clickUm', value(e)));
 listen('brew-next', 'click', () => store.brewNext());
-listen('reset', 'click', () => store.resetAll());
+listen('recipe-new', 'click', () => store.addRecipe());
+listen('recipe-dup', 'click', () => store.duplicate());
+listen('recipe-del', 'click', () => store.remove());
+listen('recipe-name', 'change', (e) => store.rename(e.target.value));
+listen('recipe-share', 'click', () => { shareRecipe(); });
+listen('reset', 'click', () => store.resetRecipe());
 listen('toast-undo', 'click', () => store.undo());
 listen('explore-clear', 'click', () => store.explore(null));
 
@@ -247,6 +275,46 @@ svg.addEventListener('keydown', (e) => {
   render();
 });
 
+// ── Sharing: the recipe travels in the link (after the "#"), never to a server ─────────────────
+
+const pageUrl = () => (typeof location === 'undefined' ? '' : location.href.split('#')[0]);
+
+async function shareRecipe() {
+  const recipe = cur();
+  const url = `${pageUrl()}#${encodeShare(recipe)}`;
+  const note = $('share-msg');
+  const box = $('share-url');
+  box.hidden = true;
+  note.textContent = '';
+  try {
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      await navigator.share({ title: `Coffee recipe: ${recipe.name}`, url });
+      return;
+    }
+    await navigator.clipboard.writeText(url);
+    note.textContent = 'Link copied. Whoever opens it gets this recipe, with your taste and brew time, as a new card.';
+    return;
+  } catch (error) {
+    if (error?.name === 'AbortError') return;       // the person closed the share sheet
+  }
+  box.value = url;
+  box.hidden = false;
+  note.textContent = 'Copy this link:';
+  box.select?.();
+}
+
+/** A link with a recipe in it opens as a new card; the address is then cleaned so a reload does not add it again. */
+function openShared() {
+  if (typeof location === 'undefined') return false;
+  const shared = decodeShare(location.hash);
+  if (!shared) return false;
+  store.importShared(shared);
+  try { history.replaceState(null, '', pageUrl()); } catch { /* ignore */ }
+  return true;
+}
+
 store.load();
+openShared();
 initTheme();
 render();
+window.addEventListener?.('hashchange', () => { if (openShared()) render(); });

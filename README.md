@@ -21,6 +21,7 @@ npm start     # http://localhost:8080 (ES modules do not work over file://)
 
 ## How to use it
 
+0. **Recipes:** each card is one recipe with its own brew, taste and map. Tap a card to switch, **+ New** to start another, and rename, duplicate or delete the active one. Everything is stored in your browser only.
 1. **What you brewed:** grind, temperature, ratio, water, pours, stirring, roast.
 2. **How did it go:** brew time in minutes and seconds (optional; the usual V60 range is 2:45–3:30, changeable under Fine-tune), taste, strength.
 3. **Next cup:** a recommended change and, where there is one, an alternative. Pick one, not both.
@@ -34,6 +35,8 @@ npm start     # http://localhost:8080 (ES modules do not work over file://)
 | Good | Keep it. If the time is off: move grind and temperature together. |
 | Too weak / strong | Change the dose; grind or temperature keeps extraction in place. |
 
+**Sharing:** the Share button makes a link that contains the recipe, its water, brew time and taste (after the `#`, which browsers never send to a server, so nothing is uploaded). Whoever opens it gets a new card; their own cards are untouched, and they can switch back at any time or Undo. They brew it, taste it, and their own taste then calibrates the map.
+
 The map's axes are grind and temperature. Drag the dot to try other settings; the text says how to cancel the effect.
 Dose, pours, stirring and roast are drawn as an equivalent grind.
 
@@ -45,7 +48,9 @@ docs/
   js/
     model.js      the extraction model, pure math
     advice.js     taste, brew time and strength → the next cup
-    store.js      state, persistence and the rules that change it (no DOM)
+    recipe.js     what a recipe card holds, and its validation
+    share.js      a recipe as a link, and back
+    store.js      cards, state, persistence and the rules that change them (no DOM)
     units.js      grind as clicks or microns
     chart/        the map as SVG strings
     ui/           theme and tiny DOM helpers

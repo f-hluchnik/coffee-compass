@@ -5,7 +5,11 @@ import { loadApp } from '../test-helpers/dom.mjs';
 
 const { $, store, pick } = await loadApp();
 const options = () => Array.from($('options').children);
-const saved = () => JSON.parse(store.get('kompas-v5'));
+const saved = () => {
+  const s = JSON.parse(store.get('kompas-v6'));
+  const r = s.recipes.find((x) => x.id === s.active);
+  return { ...s, brew: r.brew, feedback: r.feedback, water: r.water };
+};
 
 test('advice follows the controls on screen, with nothing to save first', () => {
   assert.equal(options().length, 0);
