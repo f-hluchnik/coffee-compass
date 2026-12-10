@@ -1,48 +1,53 @@
 /**
  * store.js: state, persistence and the rules that change it. No DOM.
  *
- * `brew` is what the user just brewed; `feedback` is how that cup went. Feedback always belongs to
- * the brew on screen: when the brew is replaced by the advised one, the feedback is cleared.
+ * The app holds a list of recipe cards, one of them active. A card is { id, name, brew, water,
+ * feedback }: `brew` is what the user just brewed, `feedback` how that cup went. Feedback always
+ * belongs to the brew on screen: when the brew is replaced by the advised one, it is cleared.
+ * Settings for the grinder and the water are shared by all cards.
  */
-import { RANGE, ROASTS, CLICK_UM, DEFAULT_RECIPE, createModel, offsetFor } from './model.js';
+import { CLICK_UM, createModel, offsetFor } from './model.js';
 import { advise, tastedEy, timeWindow, timeStatus, parseTime } from './advice.js';
 import { grindUnits } from './units.js';
 import { clamp } from './util.js';
+import {
+  START, WATER_RANGE, WATER_DEFAULT, MAX_RECIPES, noFeedback, newId, newRecipe,
+  sanitizeRecipe, sanitizeFeedback, sanitizeWater, sanitizeName,
+} from './recipe.js';
 
-export const STORAGE_KEY = 'kompas-v5';
-const OLD_KEY = 'kompas-v4';
-export const WATER_RANGE = [50, 1000];
-export const START = Object.freeze({ ...DEFAULT_RECIPE, grind: 660, temp: 94, ratio: 15 });
+export { START, WATER_RANGE };
+export const STORAGE_KEY = 'kompas-v6';
+const OLD_KEYS = ['kompas-v5', 'kompas-v4'];
 
-const noFeedback = () => ({ taste: null, degree: 'little', strength: 'ok', time: '' });
-const initialState = () => ({
-  brew: { ...START }, water: 300, feedback: noFeedback(),
-  tf: 1, gf: 1, limit: 410, clickUm: CLICK_UM, grindUnit: 'clicks', target: '',
-});
+const initialState = () => {
+  const first = newRecipe('Recipe 1');
+  return { recipes: [first], active: first.id, tf: 1, gf: 1, limit: 410, clickUm: CLICK_UM, grindUnit: 'clicks', target: '' };
+};
 
 export const state = initialState();
 /** Not saved: the chosen advice option, a plan dragged on the map, and the state to undo to. */
-export const session = { choice: null, explore: null, undo: null };
+export const session = { choice: null, explore: null, undo: null, undoText: '' };
 
+export const cur = () => state.recipes.find((r) => r.id === state.active) ?? state.recipes[0];
 export const units = () => grindUnits(state);
-export const dose = (ratio = state.brew.ratio) => state.water / ratio;
+export const dose = (ratio = cur().brew.ratio) => cur().water / ratio;
 export const window_ = () => timeWindow(parseTime(state.target));
-export const status = () => timeStatus(parseTime(state.feedback.time), window_());
+export const status = () => timeStatus(parseTime(cur().feedback.time), window_());
 
 /** The map is anchored so that the tasted brew sits where its taste says. */
 export function currentModel() {
   const factors = { tempFactor: state.tf, grindFactor: state.gf };
-  const { taste, degree } = state.feedback;
+  const { taste, degree } = cur().feedback;
   const offset = taste === 'sour' || taste === 'bitter' || taste === 'good'
-    ? offsetFor(state.brew, tastedEy(taste, degree), factors) : 0;
+    ? offsetFor(cur().brew, tastedEy(taste, degree), factors) : 0;
   return createModel({ ...factors, offset });
 }
 
 /** The brew as the controls show it (a whole number of clicks). The stored grind is not touched. */
-export const shownBrew = () => ({ ...state.brew, grind: units().snap(state.brew.grind) });
+export const shownBrew = () => ({ ...cur().brew, grind: units().snap(cur().brew.grind) });
 
 export const advice = () => advise({
-  model: currentModel(), brew: shownBrew(), ...state.feedback, time: status(),
+  model: currentModel(), brew: shownBrew(), ...cur().feedback, time: status(),
   grindStep: units().step, limit: state.limit,
 });
 
@@ -50,77 +55,135 @@ export const advice = () => advise({
 export const chosen = (a = advice()) => a?.options.find((o) => o.id === session.choice) ?? a?.options[0] ?? null;
 
 const reset = () => { session.choice = null; session.explore = null; };
+const remember = (text) => { session.undo = structuredClone(state); session.undoText = text; };
+const forget = () => { session.undo = null; };
 
-export function setBrew(patch) { Object.assign(state.brew, patch); reset(); session.undo = null; }
-export function setFeedback(patch) { Object.assign(state.feedback, patch); reset(); session.undo = null; }
-export function setWater(grams) { if (Number.isFinite(grams)) state.water = clamp(Math.round(grams), WATER_RANGE); reset(); }
+export function setBrew(patch) { Object.assign(cur().brew, patch); reset(); forget(); }
+export function setFeedback(patch) { Object.assign(cur().feedback, patch); reset(); forget(); }
+export function setWater(grams) { if (Number.isFinite(grams)) cur().water = clamp(Math.round(grams), WATER_RANGE); reset(); }
 export function setSetting(key, value) { state[key] = value; reset(); }
 export function choose(id) { session.choice = id; session.explore = null; }
 export function explore(patch) { session.explore = patch && { ...(session.explore ?? chosen()?.recipe ?? shownBrew()), ...patch }; }
 
-const snapshot = () => structuredClone(state);
-
 export function brewNext() {
   const option = chosen();
   if (!option) return;
-  session.undo = snapshot();
-  state.brew = { ...option.recipe };
-  state.feedback = noFeedback();
+  remember('Brew updated.');
+  cur().brew = { ...option.recipe };
+  cur().feedback = noFeedback();
   reset();
 }
 
-export function resetAll() {
-  const before = snapshot();
-  const { brew, water, feedback } = initialState();
-  Object.assign(state, { brew, water, feedback });
+/** The active card goes back to the defaults; its name stays. */
+export function resetRecipe() {
+  remember('Recipe reset.');
+  Object.assign(cur(), { brew: { ...START }, water: WATER_DEFAULT, feedback: noFeedback() });
   reset();
-  session.undo = before;
 }
 
 export function undo() {
   if (!session.undo) return;
-  Object.assign(state, session.undo);
-  session.undo = null;
+  const before = session.undo;
+  forget();
+  Object.assign(state, before);
   reset();
 }
 
-function sanitizeRecipe(r) {
-  const number = (v, fallback) => (v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : fallback);
-  return {
-    grind: clamp(number(r?.grind, START.grind), RANGE.grind),
-    temp: Math.round(clamp(number(r?.temp, START.temp), RANGE.temp)),
-    ratio: Math.round(clamp(number(r?.ratio, START.ratio), RANGE.ratio) * 2) / 2,
-    pours: Math.round(clamp(number(r?.pours, START.pours), RANGE.pours)),
-    stir: Math.round(clamp(number(r?.stir, START.stir), RANGE.stir)),
-    roast: ROASTS[r?.roast] ? r.roast : START.roast,
-  };
+// ── Recipe cards ─────────────────────────────────────────────────────────
+
+/** `name`, or `name (2)`, `name (3)`… when another card already has it. */
+function unique(name) {
+  const taken = (n) => state.recipes.some((r) => r.name === n);
+  for (let i = 1; ; i++) {
+    const candidate = i === 1 ? name : `${name} (${i})`;
+    if (!taken(candidate)) return candidate;
+  }
 }
+const nextName = () => {
+  let i = state.recipes.length + 1;
+  while (state.recipes.some((r) => r.name === `Recipe ${i}`)) i++;
+  return `Recipe ${i}`;
+};
+const open = (recipe) => { state.recipes.push(recipe); state.active = recipe.id; reset(); };
+
+export function addRecipe() { open(newRecipe(nextName())); forget(); }
+
+export function duplicate() {
+  const from = cur();
+  const base = from.name.replace(/ copy( \(\d+\))?$/, '');             // a copy of a copy is another copy of the original
+  open(newRecipe(unique(sanitizeName(`${base} copy`, 'Copy')), {
+    brew: { ...from.brew }, water: from.water, feedback: { ...from.feedback },
+  }));
+  forget();
+}
+
+export function select(id) {
+  if (!state.recipes.some((r) => r.id === id)) return;
+  state.active = id;
+  reset();
+  forget();
+}
+
+export function remove() {
+  if (state.recipes.length < 2) return;
+  remember('Recipe deleted.');
+  const index = state.recipes.findIndex((r) => r.id === state.active);
+  state.recipes.splice(index, 1);
+  state.active = state.recipes[Math.min(index, state.recipes.length - 1)].id;
+  reset();
+}
+
+export function rename(name) {
+  const clean = sanitizeName(name, cur().name);
+  if (clean === cur().name) return;
+  cur().name = state.recipes.some((r) => r !== cur() && r.name === clean) ? unique(clean) : clean;
+}
+
+/** A recipe that came in through a link becomes a new card; the user's own cards are not touched. */
+export function importShared({ name, brew, water, feedback }) {
+  remember('Opened a shared recipe as a new card.');
+  open(newRecipe(unique(name), { brew, water, feedback }));
+}
+
+// ── Persistence ──────────────────────────────────────────────────────────
 
 const defaultStorage = () => { try { return globalThis.localStorage; } catch { return null; } };
 
+function storedRecipe(r, index, ids) {
+  const id = typeof r.id === 'string' && /^[\w-]{1,30}$/.test(r.id) && !ids.has(r.id) ? r.id : newId();
+  ids.add(id);
+  return {
+    id,
+    name: sanitizeName(r.name, `Recipe ${index + 1}`),
+    brew: sanitizeRecipe(r.brew),
+    water: sanitizeWater(r.water),
+    feedback: sanitizeFeedback(r.feedback),
+  };
+}
+
 export function load(storage = defaultStorage()) {
   const read = (key) => { try { return JSON.parse(storage?.getItem(key) ?? 'null'); } catch { return null; } };
-  const old = read(OLD_KEY);
-  const raw = read(STORAGE_KEY) ?? (old && { ...old, brew: old.base });   // keep settings from the previous version
+  // Earlier versions kept one brew; it becomes the first card.
+  const migrate = (old) => old && typeof old === 'object'
+    && { ...old, recipes: [{ name: 'Recipe 1', brew: old.brew ?? old.base, water: old.water, feedback: old.feedback }] };
+  const raw = read(STORAGE_KEY) ?? OLD_KEYS.map((k) => migrate(read(k))).find(Boolean);
   Object.assign(state, initialState());
   reset();
-  session.undo = null;
+  forget();
   if (!raw || typeof raw !== 'object') return;
-  state.brew = sanitizeRecipe(raw.brew);
-  state.water = clamp(Math.round(Number(raw.water)) || 300, WATER_RANGE);
   state.tf = clamp(Number(raw.tf) || 1, [0.5, 2]);
   state.gf = clamp(Number(raw.gf) || 1, [0.5, 2]);
   state.limit = clamp(Number(raw.limit) || 410, [300, 600]);
   state.clickUm = clamp(Number(raw.clickUm) || CLICK_UM, [10, 45]);
   state.grindUnit = raw.grindUnit === 'um' ? 'um' : 'clicks';
   state.target = typeof raw.target === 'string' ? raw.target : '';
-  const f = raw.feedback ?? {};
-  state.feedback = {
-    taste: ['sour', 'good', 'bitter', 'both'].includes(f.taste) ? f.taste : null,
-    degree: f.degree === 'very' ? 'very' : 'little',
-    strength: ['weak', 'ok', 'strong'].includes(f.strength) ? f.strength : 'ok',
-    time: typeof f.time === 'string' ? f.time : '',
-  };
+  const ids = new Set();
+  const recipes = (Array.isArray(raw.recipes) ? raw.recipes : []).slice(0, MAX_RECIPES)
+    .filter((r) => r && typeof r === 'object').map((r, i) => storedRecipe(r, i, ids));
+  if (recipes.length) {
+    state.recipes = recipes;
+    state.active = recipes.some((r) => r.id === raw.active) ? raw.active : recipes[0].id;
+  }
 }
 
 export function save(storage = defaultStorage()) {

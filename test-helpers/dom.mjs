@@ -27,7 +27,7 @@ export class El {
 }
 
 /** Připraví globální DOM a spustí aplikaci. `seed` = objekt uložený v localStorage před startem. */
-export async function loadApp(seed = null) {
+export async function loadApp(seed = null, { hash = '', share = null } = {}) {
   const els = {}; const dataEls = {};
   globalThis.document = {
     getElementById: (id) => {
@@ -44,13 +44,19 @@ export async function loadApp(seed = null) {
     documentElement: new El('html'),
   };
   const store = new Map();
-  if (seed) store.set('kompas-v5', JSON.stringify(seed));
+  if (seed) store.set('kompas-v6', JSON.stringify(seed));
   globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
   globalThis.window = { matchMedia: () => ({ matches: false, addEventListener() {} }) };
   globalThis.matchMedia = window.matchMedia;
+  const copied = [];
+  const nav = { clipboard: { writeText: async (text) => { copied.push(text); } } };
+  if (share) nav.share = share;
+  Object.defineProperty(globalThis, 'navigator', { value: nav, configurable: true, writable: true });
+  globalThis.location = { hash, href: `https://example.test/coffee/${hash}`, origin: 'https://example.test', pathname: '/coffee/' };
+  globalThis.history = { replaceState: (_s, _t, url) => { globalThis.location.href = url; globalThis.location.hash = ''; } };
 
   await import('../docs/js/main.js');
   const $ = (id) => (id === 'layer-static' || id === 'layer-overlay' ? els.chart.querySelector('#' + id) : els[id]);
   const pick = (key, value) => document.querySelectorAll(`[data-${key}]`).find((b) => b.dataset[key] === value);
-  return { $, store, pick };
+  return { $, store, pick, copied };
 }

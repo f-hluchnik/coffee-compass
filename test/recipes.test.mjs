@@ -1,0 +1,170 @@
+// Recipe cards and sharing: the store without any page, and the link format.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as S from '../docs/js/store.js';
+import { encodeShare, decodeShare } from '../docs/js/share.js';
+import { START, noFeedback } from '../docs/js/recipe.js';
+
+const memory = (data = {}) => ({ data, getItem: (k) => data[k] ?? null, setItem(k, v) { data[k] = v; } });
+const fresh = () => { S.load(memory()); };
+
+test('a new store has one card with the defaults', () => {
+  fresh();
+  assert.equal(S.state.recipes.length, 1);
+  assert.equal(S.cur().name, 'Recipe 1');
+  assert.deepEqual(S.cur().brew, { ...START });
+});
+
+test('cards keep their own brew and feedback; switching changes what the app reads', () => {
+  fresh();
+  const first = S.cur().id;
+  S.setBrew({ temp: 90 }); S.setFeedback({ taste: 'bitter' });
+  S.addRecipe();
+  assert.equal(S.cur().name, 'Recipe 2');
+  assert.equal(S.cur().brew.temp, START.temp);
+  assert.equal(S.cur().feedback.taste, null);
+  S.select(first);
+  assert.equal(S.cur().brew.temp, 90);
+  assert.equal(S.cur().feedback.taste, 'bitter');
+  assert.notEqual(S.currentModel().ey(S.cur().brew), S.currentModel().ey({ ...S.cur().brew, temp: 91 }));
+});
+
+test('the taste calibrates only its own card', () => {
+  fresh();
+  S.setFeedback({ taste: 'bitter', degree: 'very' });
+  const calibrated = S.currentModel().ey(S.cur().brew);
+  S.addRecipe();
+  assert.notEqual(S.currentModel().ey(S.cur().brew), calibrated);
+});
+
+test('duplicate copies the recipe and its feedback under a new, unique name', () => {
+  fresh();
+  S.setBrew({ grind: 600 }); S.setFeedback({ taste: 'sour' });
+  S.duplicate(); S.duplicate();
+  assert.deepEqual(S.state.recipes.map((r) => r.name), ['Recipe 1', 'Recipe 1 copy', 'Recipe 1 copy (2)']);
+  assert.equal(S.cur().brew.grind, 600);
+  S.setBrew({ grind: 700 });
+  assert.equal(S.state.recipes[0].brew.grind, 600);          // a copy, not the same object
+});
+
+test('rename trims, limits the length, keeps names unique and ignores empty names', () => {
+  fresh(); S.addRecipe();
+  S.rename('  Ethiopia   washed  ');
+  assert.equal(S.cur().name, 'Ethiopia washed');
+  S.rename('   ');
+  assert.equal(S.cur().name, 'Ethiopia washed');
+  S.rename('x'.repeat(100));
+  assert.equal(S.cur().name.length, 40);
+  S.rename('Recipe 1');
+  assert.equal(S.cur().name, 'Recipe 1 (2)');
+});
+
+test('delete can be undone, and the last card cannot be deleted', () => {
+  fresh();
+  S.remove();
+  assert.equal(S.state.recipes.length, 1);
+  S.setBrew({ temp: 91 }); S.addRecipe();
+  const second = S.cur().id;
+  S.remove();
+  assert.equal(S.state.recipes.length, 1);
+  assert.equal(S.session.undoText, 'Recipe deleted.');
+  S.undo();
+  assert.equal(S.state.recipes.length, 2);
+  assert.equal(S.state.active, second);
+});
+
+test('"brew this next" and reset change only the active card', () => {
+  fresh();
+  S.setFeedback({ taste: 'bitter' });
+  S.addRecipe(); S.setFeedback({ taste: 'sour' });
+  S.brewNext();
+  assert.equal(S.cur().feedback.taste, null);
+  assert.equal(S.state.recipes[0].feedback.taste, 'bitter');
+  S.resetRecipe();
+  assert.deepEqual(S.cur().brew, { ...START });
+  assert.equal(S.state.recipes[0].feedback.taste, 'bitter');
+});
+
+test('cards survive a reload; settings are shared', () => {
+  const storage = memory();
+  S.load(storage);
+  S.setBrew({ temp: 90 }); S.rename('Home blend'); S.addRecipe(); S.setSetting('limit', 450);
+  S.save(storage);
+  S.load(storage);
+  assert.deepEqual(S.state.recipes.map((r) => r.name), ['Home blend', 'Recipe 2']);
+  assert.equal(S.state.recipes[0].brew.temp, 90);
+  assert.equal(S.state.active, S.state.recipes[1].id);
+  assert.equal(S.state.limit, 450);
+});
+
+test('the single brew saved by the previous version becomes the first card', () => {
+  const old = { brew: { grind: 600, temp: 92, ratio: 16, pours: 4, stir: 2, roast: 'dark' }, water: 250,
+    feedback: { taste: 'sour', degree: 'very', strength: 'weak', time: '3:10' }, limit: 450 };
+  S.load(memory({ 'kompas-v5': JSON.stringify(old) }));
+  assert.equal(S.state.recipes.length, 1);
+  assert.equal(S.cur().name, 'Recipe 1');
+  assert.deepEqual(S.cur().brew, old.brew);
+  assert.equal(S.cur().water, 250);
+  assert.equal(S.cur().feedback.taste, 'sour');
+  assert.equal(S.state.limit, 450);
+});
+
+test('damaged storage never breaks the app', () => {
+  for (const bad of ['{', 'null', '42', '{"recipes":"x"}', '{"recipes":[null,1,{"brew":"x","name":5}],"active":"nope"}']) {
+    S.load(memory({ 'kompas-v6': bad }));
+    assert.ok(S.state.recipes.length >= 1);
+    assert.ok(S.cur().brew.grind >= 300 && S.cur().brew.grind <= 1100);
+    assert.ok(S.cur().name.length > 0);
+  }
+  const ids = ['{"recipes":[{"id":"a"},{"id":"a"}]}'];
+  S.load(memory({ 'kompas-v6': ids[0] }));
+  assert.notEqual(S.state.recipes[0].id, S.state.recipes[1].id);
+});
+
+test('a shared link round-trips: recipe, water, taste and brew time', () => {
+  const recipe = { name: 'Kenya AA', brew: { grind: 510, temp: 93, ratio: 16.5, pours: 3, stir: 1, roast: 'light' }, water: 300,
+    feedback: { taste: 'bitter', degree: 'little', strength: 'ok', time: '4:10' } };
+  const text = encodeShare(recipe);
+  assert.match(text, /tm=4:10/);
+  assert.deepEqual(decodeShare(`#${text}`), recipe);
+  assert.deepEqual(decodeShare(text), recipe);
+});
+
+test('a shared link without feedback leaves the feedback empty', () => {
+  const recipe = { name: 'x', brew: { ...START }, water: 250, feedback: noFeedback() };
+  assert.deepEqual(decodeShare(encodeShare(recipe)).feedback, noFeedback());
+});
+
+test('anything read from a link is validated', () => {
+  assert.equal(decodeShare(''), null);
+  assert.equal(decodeShare('#top'), null);
+  assert.equal(decodeShare('g=abc&t=93&c=15'), null);
+  assert.equal(decodeShare('t=93&c=15'), null);
+  const wild = decodeShare('g=99999&t=-5&c=1&w=1e9&p=99&s=-3&r=<script>&ta=evil&st=x&tm=99:99&n=%3Cimg%20src=x%20onerror=alert(1)%3E');
+  assert.equal(wild.brew.grind, 1100);
+  assert.equal(wild.brew.temp, 85);
+  assert.equal(wild.brew.ratio, 12);
+  assert.equal(wild.water, 1000);
+  assert.equal(wild.brew.pours, 6);
+  assert.equal(wild.brew.stir, 0);
+  assert.equal(wild.brew.roast, START.roast);
+  assert.deepEqual(wild.feedback, noFeedback());
+  assert.equal(wild.name, '<img src=x onerror=alert(1)>');           // kept as text; the page never uses it as markup
+});
+
+test('opening a shared recipe adds a card, keeps the others and can be undone', () => {
+  fresh();
+  S.setBrew({ temp: 91 });
+  const mine = S.cur().id;
+  S.importShared(decodeShare('g=510&t=93&c=16.5&w=300&ta=bitter&d=little&tm=4:10&n=Kenya'));
+  assert.equal(S.state.recipes.length, 2);
+  assert.equal(S.cur().name, 'Kenya');
+  assert.equal(S.cur().feedback.taste, 'bitter');
+  assert.equal(S.state.recipes[0].brew.temp, 91);
+  S.importShared(decodeShare('g=510&t=93&c=16.5&n=Kenya'));
+  assert.equal(S.cur().name, 'Kenya (2)');
+  S.undo();
+  assert.equal(S.state.recipes.length, 2);
+  S.select(mine);
+  assert.equal(S.cur().brew.temp, 91);
+});
