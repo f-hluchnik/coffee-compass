@@ -44,7 +44,7 @@ test('the overlay marks the current brew and the plan, and no longer has an "Ext
   const o = buildOverlay(900, 620, ctx({ plan: { ...R, temp: 90 } }));
   assert.match(o, /base-ring/);
   assert.match(o, /plan-dot/);
-  assert.match(o, /same extraction as brewed/);
+  assert.doesNotMatch(o, /iso-tag/);                 // no text on the line through the brew (it would cover the % labels)
   assert.doesNotMatch(o, /Extraction \d|class="step/);
 });
 

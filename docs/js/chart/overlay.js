@@ -85,14 +85,6 @@ export function buildOverlay(w, h, { model, base, plan, preview = null, grindTag
     const text = `≈ grind ${grindTag(planGrind)}`;
     s += label(text, clampX(px, halfWidth(text)), clampY(py + 26), 'equiv-tag');
   }
-  // Last, so that it gives way to the labels about the brew. Lower on a small map, clear of the "balanced" zone label.
-  for (let g = 960; g >= 520; g -= 20) {
-    const t = model.solve.temp({ ...base, grind: g }, eyBase);
-    if (t > T0 + 2 && t < T1 - (L.compact ? 3.5 : 2)) {
-      const text = L.compact ? 'same extraction' : 'same extraction as brewed';
-      s += label(text, clampX(L.x(g), halfWidth(text)), L.y(t) - 9, 'iso-tag');
-      break;
-    }
-  }
+  // The line through the brew has no text of its own: the legend names it and the % labels sit on the other lines.
   return s;
 }
