@@ -57,3 +57,10 @@ test('sliders are filled up to their value and have dots', () => {
   assert.ok($('temp-dots').children.length >= 16);
   assert.ok($('grind-dots').children.length > 20);
 });
+
+test('the map labels its extraction lines in percent', () => {
+  const labels = $('layer-static').innerHTML.match(/class="contour-label[^"]*"[^>]*>[\d.]+%</g) ?? [];
+  assert.ok(labels.length >= 6, `only ${labels.length} labels`);
+  assert.match($('layer-static').innerHTML, />18\.5%</);
+  assert.match($('layer-static').innerHTML, />21\.5%</);
+});

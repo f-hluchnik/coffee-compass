@@ -133,7 +133,7 @@ function renderMap(a) {
   const plan = session.explore ?? store.chosen(a)?.recipe ?? base;
   chart.render({
     model, base, plan, limit: state.limit, clickUm: state.clickUm, inClicks: units().inClicks,
-    grindTag: grindText, compensate: Boolean(session.explore),
+    grindTag: grindText, compensate: Boolean(session.explore), detail: true,
   });
 
   const rate = model.solve.grind({ ...base, temp: base.temp + 1 }, model.ey(base)) - base.grind;
