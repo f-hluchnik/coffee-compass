@@ -12,7 +12,7 @@ import { grindUnits } from './units.js';
 import { clamp } from './util.js';
 import {
   START, WATER_RANGE, WATER_DEFAULT, MAX_RECIPES, noFeedback, newId, newRecipe,
-  sanitizeRecipe, sanitizeFeedback, sanitizeWater, sanitizeName,
+  sanitizeRecipe, sanitizeFeedback, sanitizeWater, sanitizeName, sanitizeNotes,
 } from './recipe.js';
 
 export { START, WATER_RANGE };
@@ -113,13 +113,15 @@ export function duplicate() {
   const from = cur();
   const base = from.name.replace(/ copy( \(\d+\))?$/, '');             // a copy of a copy is another copy of the original
   open(newRecipe(unique(sanitizeName(`${base} copy`, 'Copy')), {
-    brew: { ...from.brew }, water: from.water, feedback: { ...from.feedback },
+    brew: { ...from.brew }, water: from.water, feedback: { ...from.feedback }, notes: from.notes,
   }));
   forget();
 }
 
 /** The undo offer has run out (the toast went away). */
 export function dismissUndo() { forget(); }
+
+export function setNotes(text) { cur().notes = sanitizeNotes(text); forget(); }
 
 export function select(id) {
   if (!state.recipes.some((r) => r.id === id)) return;
@@ -145,9 +147,9 @@ export function rename(name) {
 }
 
 /** A recipe that came in through a link becomes a new card; the user's own cards are not touched. */
-export function importShared({ name, brew, water, feedback }) {
+export function importShared({ name, brew, water, feedback, notes = '' }) {
   remember('Opened a shared recipe as a new card.');
-  open(newRecipe(unique(name), { brew, water, feedback }));
+  open(newRecipe(unique(name), { brew, water, feedback, notes }));
 }
 
 // ── Persistence ──────────────────────────────────────────────────────────
@@ -163,6 +165,7 @@ function storedRecipe(r, index, ids) {
     brew: sanitizeRecipe(r.brew),
     water: sanitizeWater(r.water),
     feedback: sanitizeFeedback(r.feedback),
+    notes: sanitizeNotes(r.notes),
   };
 }
 

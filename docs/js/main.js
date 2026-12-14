@@ -84,8 +84,18 @@ function renderRecipes() {
       return card;
     }));
   }
+  renderNotes(active);
   $('recipe-del').disabled = state.recipes.length < 2;
   $('recipe-del').title = state.recipes.length < 2 ? 'Keep at least one recipe' : 'Delete this recipe (you can undo)';
+}
+
+let notesFor = null;
+function renderNotes(active) {
+  const box = $('notes');
+  if (document.activeElement !== box) box.value = active.notes;
+  if (notesFor !== active.id) { notesFor = active.id; $('notes-box').open = Boolean(active.notes); }   // a card with notes opens them
+  $('notes-summary').textContent = active.notes ? 'Notes' : 'Add notes';
+  $('share-notes-row').hidden = !active.notes;
 }
 
 /** The open card turned into a text field: Enter or leaving it saves, Escape cancels. */
@@ -269,6 +279,7 @@ listen('recipe-dup', 'click', () => store.duplicate());
 listen('recipe-del', 'click', () => store.remove());
 listen('recipe-share', 'click', () => { shareRecipe(); });
 listen('reset', 'click', () => store.resetRecipe());
+listen('notes', 'input', (e) => store.setNotes(e.target.value));
 listen('toast-undo', 'click', () => store.undo());
 listen('explore-clear', 'click', () => store.explore(null));
 
@@ -331,7 +342,8 @@ const pageUrl = () => (typeof location === 'undefined' ? '' : location.href.spli
 
 async function shareRecipe() {
   const recipe = cur();
-  const url = `${pageUrl()}#${encodeShare(recipe)}`;
+  const withNotes = Boolean(recipe.notes) && $('share-notes').checked;
+  const url = `${pageUrl()}#${encodeShare(recipe, { withNotes })}`;
   const note = $('share-msg');
   const box = $('share-url');
   box.hidden = true;
@@ -342,7 +354,7 @@ async function shareRecipe() {
       return;
     }
     await navigator.clipboard.writeText(url);
-    note.textContent = 'Link copied. Whoever opens it gets this recipe, with your taste and brew time, as a new card.';
+    note.textContent = `Link copied. Whoever opens it gets this recipe, with your taste and brew time${withNotes ? ' and notes' : ''}, as a new card.`;
     return;
   } catch (error) {
     if (error?.name === 'AbortError') return;       // the person closed the share sheet

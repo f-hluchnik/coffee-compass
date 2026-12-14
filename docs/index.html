@@ -48,8 +48,13 @@
         <button id="recipe-share" type="button" class="ghost">Share</button>
         <button id="recipe-del" type="button" class="text-btn danger">Delete</button>
       </div>
+      <label id="share-notes-row" class="check" hidden><input id="share-notes" type="checkbox"> Include my notes when sharing</label>
       <p id="share-msg" class="help" role="status"></p>
       <input id="share-url" class="text-input share-url" type="text" readonly hidden aria-label="Link to share">
+      <details id="notes-box" class="notes">
+        <summary id="notes-summary">Add notes</summary>
+        <textarea id="notes" class="text-input" rows="5" maxlength="2000" aria-label="Notes for this recipe" placeholder="Bean, where you bought it, the recipe, how it tasted over a few cups…"></textarea>
+      </details>
     </section>
 
     <div class="inputs">

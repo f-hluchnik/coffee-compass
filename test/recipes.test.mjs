@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../docs/js/store.js';
 import { encodeShare, decodeShare } from '../docs/js/share.js';
+import { sanitizeNotes } from '../docs/js/recipe.js';
 import { START, noFeedback } from '../docs/js/recipe.js';
 
 const memory = (data = {}) => ({ data, getItem: (k) => data[k] ?? null, setItem(k, v) { data[k] = v; } });
@@ -123,11 +124,63 @@ test('damaged storage never breaks the app', () => {
 
 test('a shared link round-trips: recipe, water, taste and brew time', () => {
   const recipe = { name: 'Kenya AA', brew: { grind: 510, temp: 93, ratio: 16.5, pours: 3, stir: 1, roast: 'light' }, water: 300,
-    feedback: { taste: 'bitter', degree: 'little', strength: 'ok', time: '4:10' } };
+    feedback: { taste: 'bitter', degree: 'little', strength: 'ok', time: '4:10' }, notes: '' };
   const text = encodeShare(recipe);
-  assert.match(text, /tm=4:10/);
+  assert.equal(text, '1~Kenya%20AA~510~93~16.5~300~3~1~L~bl~~4:10');       // short and readable
   assert.deepEqual(decodeShare(`#${text}`), recipe);
   assert.deepEqual(decodeShare(text), recipe);
+});
+
+test('every taste, degree, strength and roast survives the link', () => {
+  for (const taste of ['sour', 'bitter', 'good', 'both', null]) for (const degree of ['little', 'very']) {
+    for (const strength of ['weak', 'ok', 'strong']) for (const roast of ['light', 'medium', 'dark']) {
+      const feedback = { taste, degree: taste === 'sour' || taste === 'bitter' ? degree : 'little', strength, time: taste ? '3:05' : '' };
+      const recipe = { name: 'x', brew: { grind: 600, temp: 90, ratio: 15, pours: 2, stir: 0, roast }, water: 250, feedback, notes: '' };
+      assert.deepEqual(decodeShare(encodeShare(recipe)), recipe, JSON.stringify(feedback));
+    }
+  }
+});
+
+test('old-style links still open', () => {
+  const old = decodeShare('#g=510&t=93&c=16.5&w=300&p=3&s=1&r=light&ta=bitter&d=little&tm=4:10&n=Kenya');
+  assert.equal(old.name, 'Kenya');
+  assert.equal(old.brew.grind, 510);
+  assert.equal(old.feedback.taste, 'bitter');
+  assert.equal(old.feedback.time, '4:10');
+  assert.equal(old.notes, '');
+});
+
+test('notes travel only when asked, and survive awkward text', () => {
+  const notes = 'Ethiopia ~ 18 g / 300 g\n100% washed, "fruity" & <b>bright</b> – 日本 ☕';
+  const recipe = { name: 'a~b/c', brew: { ...START }, water: 300, feedback: noFeedback(), notes };
+  assert.equal(decodeShare(encodeShare(recipe)).notes, '');
+  assert.equal(decodeShare(encodeShare(recipe)).name, 'a~b/c');
+  const back = decodeShare(encodeShare(recipe, { withNotes: true }));
+  assert.equal(back.notes, notes);
+  assert.equal(back.name, 'a~b/c');
+  const long = decodeShare(encodeShare({ ...recipe, notes: 'x'.repeat(5000) }, { withNotes: true }));
+  assert.equal(long.notes.length, 1000);
+});
+
+test('notes are validated like everything else', () => {
+  assert.equal(sanitizeNotes(42), '');
+  assert.equal(sanitizeNotes('a\u0000b\r\nc'), 'ab\nc');
+  assert.equal(sanitizeNotes('x'.repeat(3000)).length, 2000);
+  const link = decodeShare(`1~n~600~90~15~300~2~0~L~~~~${'%00%01'}hello`);
+  assert.equal(link.notes, 'hello');
+});
+
+test('notes belong to their card: saved, copied by Duplicate, and not leaked to others', () => {
+  const storage = memory();
+  S.load(storage);
+  S.setNotes('18 g, 300 g, 93 °C');
+  S.duplicate();
+  assert.equal(S.cur().notes, '18 g, 300 g, 93 °C');
+  S.addRecipe();
+  assert.equal(S.cur().notes, '');
+  S.save(storage);
+  S.load(storage);
+  assert.deepEqual(S.state.recipes.map((r) => r.notes), ['18 g, 300 g, 93 °C', '18 g, 300 g, 93 °C', '']);
 });
 
 test('a shared link without feedback leaves the feedback empty', () => {

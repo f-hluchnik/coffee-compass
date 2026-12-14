@@ -58,7 +58,7 @@ test('share copies a link that opens as the same recipe', async () => {
   $('recipe-share').fire('click');
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(copied.length, 1);
-  assert.match(copied[0], /^https:\/\/example\.test\/coffee\/#g=\d+&t=\d+&c=[\d.]+&w=\d+/);
+  assert.match(copied[0], /^https:\/\/example\.test\/coffee\/#1~[^~]+~\d+~\d+~[\d.]+~\d+/);
   assert.match($('share-msg').textContent, /Link copied/);
   assert.equal($('share-url').hidden, true);
 });
@@ -77,4 +77,19 @@ test('renaming: Escape cancels, and clicking the open card again edits it', () =
   editor.value = 'Something else';
   editor.fire('keydown', { key: 'Escape' });
   assert.equal(open()._kids[0].textContent, name);
+});
+
+test('notes: typed on the card, opt-in for the link, and a card with notes opens them', async () => {
+  assert.equal($('share-notes-row').hidden, true);
+  $('notes').fire('input', { target: { value: 'Colombia, 15 g' } });
+  assert.equal(saved().recipes.find((r) => r.id === saved().active).notes, 'Colombia, 15 g');
+  assert.equal($('share-notes-row').hidden, false);
+  assert.equal($('notes-summary').textContent, 'Notes');
+  copied.length = 0;
+  $('recipe-share').fire('click'); await new Promise((r) => setTimeout(r, 0));
+  assert.doesNotMatch(copied[0], /Colombia/);
+  $('share-notes').checked = true;
+  $('recipe-share').fire('click'); await new Promise((r) => setTimeout(r, 0));
+  assert.match(copied[1], /Colombia%2C%2015%20g$/);
+  assert.match($('share-msg').textContent, /and notes/);
 });
