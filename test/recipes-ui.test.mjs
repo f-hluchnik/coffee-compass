@@ -12,9 +12,7 @@ test('a link opens as a new card with its taste and time, and the address is cle
   assert.equal(cards().length, 2);
   assert.equal(saved().recipes[1].name, 'Kenya');
   assert.equal(saved().active, saved().recipes[1].id);
-  assert.equal($('recipe-name').value, 'Kenya');
-  assert.equal($('time-min').value, 4);
-  assert.equal($('time-sec').value, '10');
+  assert.equal($('time').value, '4:10');
   assert.match($('advice-title').textContent, /less/i);
   assert.equal(globalThis.location.hash, '');
   assert.equal($('toast').hidden, false);
@@ -30,19 +28,23 @@ test('cards show name and summary, and the active one is pressed', () => {
 test('the toast undo removes the opened card; switching back returns to my own brew', () => {
   $('toast-undo').fire('click');
   assert.equal(cards().length, 1);
-  assert.equal($('recipe-name').value, 'Recipe 1');
+  assert.equal(cards()[0]._kids[0].textContent, 'Recipe 1');
 });
 
 test('new, rename, duplicate, switch and delete', () => {
   $('recipe-new').fire('click');
   assert.equal(cards().length, 2);
-  $('recipe-name').fire('change', { target: { value: 'Ethiopia' } });
+  cards()[1].fire('click');                                          // a second click on the open card renames it
+  const editor = cards()[1];
+  assert.equal(editor.className.includes('rcard-edit'), true);
+  editor.value = 'Ethiopia';
+  editor.fire('keydown', { key: 'Enter' });
   assert.equal(cards()[1]._kids[0].textContent, 'Ethiopia');
   pick('taste', 'sour').fire('click');
   $('recipe-dup').fire('click');
   assert.equal(cards().length, 3);
   cards()[0].fire('click');
-  assert.equal($('recipe-name').value, 'Recipe 1');
+  assert.equal(cards()[0].attrs['aria-pressed'], 'true');
   assert.equal(pick('taste', 'sour').attrs['aria-pressed'], 'false');       // the first card was never tasted
   cards()[1].fire('click');
   assert.equal(pick('taste', 'sour').attrs['aria-pressed'], 'true');
@@ -65,4 +67,14 @@ test('the active card is the one that is saved', () => {
   const s = saved();
   assert.ok(s.recipes.some((r) => r.id === s.active));
   assert.ok(s.recipes.every((r) => r.id && r.name && r.brew && r.feedback));
+});
+
+test('renaming: Escape cancels, and clicking the open card again edits it', () => {
+  const open = () => cards().find((c) => c.attrs['aria-pressed'] === 'true');
+  const name = open()._kids[0].textContent;
+  open().fire('click');
+  const editor = cards().find((c) => c.className.includes('rcard-edit'));
+  editor.value = 'Something else';
+  editor.fire('keydown', { key: 'Escape' });
+  assert.equal(open()._kids[0].textContent, name);
 });
