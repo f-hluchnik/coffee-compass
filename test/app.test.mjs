@@ -22,6 +22,7 @@ test('"I\'ll brew this next" adopts the recipe and forgets the old taste; Undo r
   $('time-min').value = '4'; $('time-sec').value = '30';
   $('time-min').fire('change', {});
   $('brew-next').fire('click');
+  assert.match($('toast-text').textContent, /^Next cup: Grind 30 clicks → \d+ clicks\.$/);   // says what was planned
   assert.ok(saved().brew.grind > 900);
   assert.equal(saved().feedback.taste, null);
   assert.equal(saved().feedback.time, '');
@@ -67,4 +68,12 @@ test('the map labels its extraction lines in percent', () => {
   assert.ok(labels.length >= 6, `only ${labels.length} labels`);
   assert.match($('layer-static').innerHTML, />18\.5%</);
   assert.match($('layer-static').innerHTML, />21\.5%</);
+});
+
+test('a button jumps to the advice once there is advice, and moves focus there', () => {
+  pick('taste', 'bitter').fire('click');
+  assert.equal($('jump-advice').hidden, false);
+  $('jump-advice').fire('click');
+  assert.equal($('advice').scrolled, true);
+  assert.equal($('advice').focused, true);
 });

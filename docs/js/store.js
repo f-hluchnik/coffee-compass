@@ -65,10 +65,10 @@ export function setSetting(key, value) { state[key] = value; reset(); forget(); 
 export function choose(id) { session.choice = id; session.explore = null; }
 export function explore(patch) { session.explore = patch && { ...(session.explore ?? chosen()?.recipe ?? shownBrew()), ...patch }; }
 
-export function brewNext() {
+export function brewNext(text = 'Brew updated.') {
   const option = chosen();
   if (!option) return;
-  remember('Brew updated.');
+  remember(text);
   cur().brew = { ...option.recipe };
   cur().feedback = noFeedback();
   reset();
