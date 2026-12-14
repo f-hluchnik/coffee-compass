@@ -7,6 +7,7 @@ import { $, h } from './ui/dom.js';
 import { initTheme } from './ui/theme.js';
 import { signed } from './util.js';
 import { encodeShare, decodeShare } from './share.js';
+import { NOTES_MAX } from './recipe.js';
 
 const { state, session, units, dose, cur } = store;
 const chart = createChart($('chart'), $('chart-host'));
@@ -94,6 +95,7 @@ function renderNotes(active) {
   const box = $('notes');
   if (document.activeElement !== box) box.value = active.notes;
   if (notesFor !== active.id) { notesFor = active.id; $('notes-box').open = Boolean(active.notes); }   // a card with notes opens them
+  $('notes-count').textContent = `${active.notes.length} / ${NOTES_MAX} characters`;
   $('notes-summary').textContent = active.notes ? 'Notes' : 'Add notes';
   $('share-notes-row').hidden = !active.notes;
 }

@@ -53,7 +53,8 @@
       <input id="share-url" class="text-input share-url" type="text" readonly hidden aria-label="Link to share">
       <details id="notes-box" class="notes">
         <summary id="notes-summary">Add notes</summary>
-        <textarea id="notes" class="text-input" rows="5" maxlength="2000" aria-label="Notes for this recipe" placeholder="Bean, where you bought it, the recipe, how it tasted over a few cups…"></textarea>
+        <textarea id="notes" class="text-input" rows="5" maxlength="1000" aria-describedby="notes-count" aria-label="Notes for this recipe" placeholder="Bean, where you bought it, the recipe, how it tasted over a few cups…"></textarea>
+        <p id="notes-count" class="help"></p>
       </details>
     </section>
 

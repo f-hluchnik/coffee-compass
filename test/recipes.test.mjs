@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../docs/js/store.js';
 import { encodeShare, decodeShare } from '../docs/js/share.js';
-import { sanitizeNotes } from '../docs/js/recipe.js';
+import { sanitizeNotes, NOTES_MAX } from '../docs/js/recipe.js';
 import { START, noFeedback } from '../docs/js/recipe.js';
 
 const memory = (data = {}) => ({ data, getItem: (k) => data[k] ?? null, setItem(k, v) { data[k] = v; } });
@@ -126,7 +126,8 @@ test('a shared link round-trips: recipe, water, taste and brew time', () => {
   const recipe = { name: 'Kenya AA', brew: { grind: 510, temp: 93, ratio: 16.5, pours: 3, stir: 1, roast: 'light' }, water: 300,
     feedback: { taste: 'bitter', degree: 'little', strength: 'ok', time: '4:10' }, notes: '' };
   const text = encodeShare(recipe);
-  assert.equal(text, '1~Kenya%20AA~510~93~16.5~300~3~1~L~bl~~4:10');       // short and readable
+  assert.match(text, /^[A-Za-z0-9_-]+$/);                      // URL-safe, nothing to escape
+  assert.ok(text.length <= 32, `short: ${text.length}`);
   assert.deepEqual(decodeShare(`#${text}`), recipe);
   assert.deepEqual(decodeShare(text), recipe);
 });
@@ -141,6 +142,14 @@ test('every taste, degree, strength and roast survives the link', () => {
   }
 });
 
+test('the whole range of every number survives the link', () => {
+  for (const [grind, temp, ratio, pours, stir, water] of [[300, 85, 12, 1, 0, 50], [1100, 100, 20, 6, 3, 1000], [667, 91, 16.5, 4, 2, 333]]) {
+    const recipe = { name: 'n', brew: { grind, temp, ratio, pours, stir, roast: 'dark' }, water,
+      feedback: { taste: 'good', degree: 'little', strength: 'ok', time: '15:00' }, notes: '' };
+    assert.deepEqual(decodeShare(encodeShare(recipe)), recipe);
+  }
+});
+
 test('old-style links still open', () => {
   const old = decodeShare('#g=510&t=93&c=16.5&w=300&p=3&s=1&r=light&ta=bitter&d=little&tm=4:10&n=Kenya');
   assert.equal(old.name, 'Kenya');
@@ -150,24 +159,32 @@ test('old-style links still open', () => {
   assert.equal(old.notes, '');
 });
 
-test('notes travel only when asked, and survive awkward text', () => {
+test('notes travel only when asked, and survive awkward text; one limit everywhere', () => {
   const notes = 'Ethiopia ~ 18 g / 300 g\n100% washed, "fruity" & <b>bright</b> – 日本 ☕';
-  const recipe = { name: 'a~b/c', brew: { ...START }, water: 300, feedback: noFeedback(), notes };
+  const recipe = { name: 'Čaj a káva', brew: { ...START }, water: 300, feedback: noFeedback(), notes };
   assert.equal(decodeShare(encodeShare(recipe)).notes, '');
-  assert.equal(decodeShare(encodeShare(recipe)).name, 'a~b/c');
+  assert.equal(decodeShare(encodeShare(recipe)).name, 'Čaj a káva');
   const back = decodeShare(encodeShare(recipe, { withNotes: true }));
   assert.equal(back.notes, notes);
-  assert.equal(back.name, 'a~b/c');
-  const long = decodeShare(encodeShare({ ...recipe, notes: 'x'.repeat(5000) }, { withNotes: true }));
-  assert.equal(long.notes.length, 1000);
+  assert.equal(back.name, 'Čaj a káva');
+  const full = sanitizeNotes('x'.repeat(5000));
+  assert.equal(full.length, NOTES_MAX);
+  assert.equal(decodeShare(encodeShare({ ...recipe, notes: full }, { withNotes: true })).notes, full);   // the box and the link agree
 });
 
 test('notes are validated like everything else', () => {
   assert.equal(sanitizeNotes(42), '');
   assert.equal(sanitizeNotes('a\u0000b\r\nc'), 'ab\nc');
-  assert.equal(sanitizeNotes('x'.repeat(3000)).length, 2000);
-  const link = decodeShare(`1~n~600~90~15~300~2~0~L~~~~${'%00%01'}hello`);
-  assert.equal(link.notes, 'hello');
+  assert.equal(sanitizeNotes('x'.repeat(3000)).length, NOTES_MAX);
+});
+
+test('garbage after the # is not a recipe', () => {
+  for (const bad of ['AQ', 'AAAAAAAAAAAAAAAA', '!!!!', 'A'.repeat(40), 'AQKWXl0BLAEuAAAC' + 'A'.repeat(4) + '/']) {
+    const r = decodeShare(bad);
+    assert.ok(r === null || (r.brew.grind >= 300 && r.brew.grind <= 1100), bad);
+  }
+  assert.equal(decodeShare('AAAAAAAAAAAAAAAA'), null);          // unknown version
+  assert.equal(decodeShare(Buffer.from([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255]).toString('base64url')), null);   // name longer than the link
 });
 
 test('notes belong to their card: saved, copied by Duplicate, and not leaked to others', () => {

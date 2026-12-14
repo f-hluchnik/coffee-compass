@@ -58,7 +58,7 @@ test('share copies a link that opens as the same recipe', async () => {
   $('recipe-share').fire('click');
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(copied.length, 1);
-  assert.match(copied[0], /^https:\/\/example\.test\/coffee\/#1~[^~]+~\d+~\d+~[\d.]+~\d+/);
+  assert.match(copied[0], /^https:\/\/example\.test\/coffee\/#[A-Za-z0-9_-]{16,40}$/);
   assert.match($('share-msg').textContent, /Link copied/);
   assert.equal($('share-url').hidden, true);
 });
@@ -90,6 +90,8 @@ test('notes: typed on the card, opt-in for the link, and a card with notes opens
   assert.doesNotMatch(copied[0], /Colombia/);
   $('share-notes').checked = true;
   $('recipe-share').fire('click'); await new Promise((r) => setTimeout(r, 0));
-  assert.match(copied[1], /Colombia%2C%2015%20g$/);
+  assert.ok(copied[1].length > copied[0].length);               // the notes ride along
+  assert.equal(store.get('kompas-v6').includes('Colombia'), true);
+  assert.equal($('notes-count').textContent, '14 / 1000 characters');
   assert.match($('share-msg').textContent, /and notes/);
 });
