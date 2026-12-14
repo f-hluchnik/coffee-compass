@@ -25,18 +25,26 @@ jobs:
           node-version: 22
       - run: npm test
 
-  deploy:
+  # The page is built and uploaded once, in its own job. "Re-run failed jobs" then re-runs only the
+  # deploy and reuses that artifact (re-running the upload as well leaves several "github-pages"
+  # artifacts in one run, and deploy-pages refuses to choose).
+  build:
     if: github.ref == 'refs/heads/main'
     needs: test
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
