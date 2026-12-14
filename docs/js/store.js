@@ -17,6 +17,7 @@ import {
 
 export { START, WATER_RANGE };
 export const STORAGE_KEY = 'kompas-v6';
+export const BROKEN_KEY = 'kompas-v6-broken';
 const OLD_KEYS = ['kompas-v5', 'kompas-v4'];
 
 const initialState = () => {
@@ -162,7 +163,19 @@ function storedRecipe(r, index, ids) {
   };
 }
 
+/** Saved data that cannot be read is kept under another key, so the next save cannot destroy the only copy. */
+function keepUnreadable(storage) {
+  try {
+    const text = storage?.getItem(STORAGE_KEY);
+    if (text == null) return;
+    let ok = false;
+    try { const v = JSON.parse(text); ok = Boolean(v) && typeof v === 'object' && !Array.isArray(v); } catch { /* unreadable */ }
+    if (!ok) storage.setItem(BROKEN_KEY, text);
+  } catch { /* storage unavailable or full */ }
+}
+
 export function load(storage = defaultStorage()) {
+  keepUnreadable(storage);
   const read = (key) => { try { return JSON.parse(storage?.getItem(key) ?? 'null'); } catch { return null; } };
   // Earlier versions kept one brew; it becomes the first card.
   const migrate = (old) => old && typeof old === 'object'

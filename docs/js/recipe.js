@@ -10,7 +10,7 @@ export const START = Object.freeze({ ...DEFAULT_RECIPE, grind: 660, temp: 94, ra
 export const WATER_RANGE = [50, 1000];
 export const WATER_DEFAULT = 300;
 export const NAME_MAX = 40;
-export const MAX_RECIPES = 50;           // only a guard against a corrupt store, not a limit for people
+export const MAX_RECIPES = 500;          // only a guard against a corrupt store, not a limit for people
 
 export const noFeedback = () => ({ taste: null, degree: 'little', strength: 'ok', time: '' });
 

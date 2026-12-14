@@ -179,3 +179,25 @@ test('undo is dropped by later unrelated edits (name, water, settings)', () => {
     assert.equal(S.session.undo, null);
   }
 });
+
+test('unreadable saved data is kept under a backup key, readable data is not', () => {
+  for (const bad of ['{oops', '[1,2]', '"text"', '17']) {
+    const storage = memory({ 'kompas-v6': bad });
+    S.load(storage);
+    S.save(storage);                                          // the app saves straight away
+    assert.equal(storage.data['kompas-v6-broken'], bad, bad);
+    assert.notEqual(storage.data['kompas-v6'], bad);
+  }
+  const good = memory();
+  S.load(good); S.save(good); S.load(good);
+  assert.equal('kompas-v6-broken' in good.data, false);
+});
+
+test('many cards survive a reload (the cap is only a guard against corrupt data)', () => {
+  const storage = memory();
+  S.load(storage);
+  for (let i = 0; i < 60; i++) S.addRecipe();
+  S.save(storage);
+  S.load(storage);
+  assert.equal(S.state.recipes.length, 61);
+});
