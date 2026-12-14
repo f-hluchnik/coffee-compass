@@ -19,7 +19,7 @@ export class El {
   setAttribute(k, v) { this.attrs[k] = String(v); }
   replaceChildren(...c) { this._kids = c; }
   append(...c) { this._kids.push(...c); }
-  focus() {} setPointerCapture() {}
+  focus() { this.focused = true; } scrollIntoView() { this.scrolled = true; } setPointerCapture() {}
   getBoundingClientRect() { return { width: 900, height: 620, left: 0, top: 0 }; }
   querySelector(sel) { return (this._q ||= {})[sel] ||= new El(sel); }
   get title() { return this._title ?? ''; }

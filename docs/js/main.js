@@ -76,6 +76,7 @@ function renderRecipes() {
   }
   if (document.activeElement !== $('recipe-name')) $('recipe-name').value = active.name;
   $('recipe-del').disabled = state.recipes.length < 2;
+  $('recipe-del').title = state.recipes.length < 2 ? 'Keep at least one recipe' : 'Delete this recipe (you can undo)';
 }
 
 function renderControls() {
@@ -133,6 +134,7 @@ function renderAdvice(a) {
   $('advice-why').textContent = a ? a.why : 'Say how it tasted to see your next step.';
   $('advice-notes').textContent = a ? a.notes.join(' ') : '';
   $('brew-next').hidden = !a?.options.length;
+  $('jump-advice').hidden = !a;
   const selected = store.chosen(a);
   box.replaceChildren(...(a?.options ?? []).map((option, i) => {
     const button = document.createElement('button');
@@ -212,7 +214,16 @@ listen('water-minus', 'click', () => store.setWater(cur().water - 10));
 listen('water-plus', 'click', () => store.setWater(cur().water + 10));
 for (const id of ['tf', 'gf', 'limit']) listen(id, 'input', (e) => store.setSetting(id, value(e)));
 listen('clickum', 'input', (e) => store.setSetting('clickUm', value(e)));
-listen('brew-next', 'click', () => store.brewNext());
+listen('brew-next', 'click', () => {
+  const option = store.chosen(store.advice());
+  const plain = option ? changes(store.shownBrew(), option.recipe).map((l) => l.replace(/<[^>]+>/g, '').replace(/ \(.*\)$/, '')) : [];
+  store.brewNext(plain.length ? `Next cup: ${plain.join(', ')}.` : undefined);
+});
+listen('jump-advice', 'click', () => {
+  const box = $('advice');
+  box.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  box.focus({ preventScroll: true });
+});
 listen('recipe-new', 'click', () => store.addRecipe());
 listen('recipe-dup', 'click', () => store.duplicate());
 listen('recipe-del', 'click', () => store.remove());
