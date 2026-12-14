@@ -138,3 +138,42 @@ test('a sour or bitter cup lies outside the balanced band, and the advice brings
 test('"very" never asks for a smaller change than "a little"', () => {
   assert.ok(first(run('bitter', { degree: 'very' })).grind >= first(run('bitter')).grind);
 });
+
+test('the usual brew-time window follows the amount of water', () => {
+  assert.deepEqual(timeWindow(null, 300), [165, 210]);
+  assert.deepEqual(timeWindow(null), [165, 210]);
+  const small = timeWindow(null, 200), big = timeWindow(null, 500);
+  assert.ok(small[1] < 210 && big[0] > 165);
+  assert.deepEqual(timeWindow(null, 5000), timeWindow(null, 600 + 300));   // shift is capped at ±90 s
+  assert.deepEqual(timeWindow(200, 500), [180, 220]);                       // a target always wins
+});
+
+test('weak or strong is held back while a taste problem is being fixed', () => {
+  const a = run('sour', { strength: 'weak' });
+  assert.ok(a.options.every((o) => o.recipe.ratio === brew.ratio));
+  assert.match(a.notes.join(' '), /also weak/);
+  assert.ok(run('good', { strength: 'weak' }).options.every((o) => o.recipe.ratio < brew.ratio));
+});
+
+test('a good but weak cup keeps the grind first', () => {
+  const [first, second] = run('good', { strength: 'weak' }).options;
+  assert.equal(first.recipe.grind, brew.grind);
+  assert.notEqual(second.recipe.grind, brew.grind);
+});
+
+test('"less agitation" options are named for what changes', () => {
+  const stirred = run('both', { brew: { ...brew, stir: 1, pours: 3 } }).options.find((o) => o.id === 'gentle');
+  assert.equal(stirred.title, 'Skip the swirl');
+  const poured = run('both', { brew: { ...brew, stir: 0, pours: 3 } }).options.find((o) => o.id === 'gentle');
+  assert.equal(poured.title, 'One pour fewer');
+});
+
+test('says why the temperature lever is missing at its limits', () => {
+  assert.match(run('sour', { brew: { ...brew, temp: 97 } }).notes.join(' '), /as hot as this app advises/);
+  assert.match(run('bitter', { brew: { ...brew, temp: RANGE.temp[0] } }).notes.join(' '), /coolest this app covers/);
+});
+
+test('an optional speed-up for a good cup is never just one click', () => {
+  const a = run('good', { time: 'slow' }).options.find((o) => o.id === 'paired');
+  assert.ok(Math.abs(a.recipe.grind - brew.grind) >= 2 * 30);
+});
