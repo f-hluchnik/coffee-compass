@@ -208,10 +208,7 @@ button:disabled { opacity: .45; cursor: default; }
 .block { display: block; margin-bottom: 6px; }
 .seg.compact { display: flex; width: 100%; }
 .seg.compact button { flex: 1; padding: 8px 4px; white-space: nowrap; }
-.time-row { display: flex; align-items: center; gap: 8px; }
-.time-row .text-input { width: 4.5rem; text-align: center; -moz-appearance: textfield; appearance: textfield; }
-.time-row .text-input::-webkit-outer-spin-button, .time-row .text-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.colon { font-size: 1.3rem; font-weight: 700; }
+.text-input.time { width: 6rem; text-align: center; }
 .text-input { min-height: 44px; width: 9rem; font-size: 16px; font-weight: 700; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
 .advice { border-top: 3px solid var(--accent); }
 .advice h2 { font-size: 1.35rem; margin-bottom: 4px; }
@@ -265,12 +262,6 @@ button:disabled { opacity: .45; cursor: default; }
   .neatline { aspect-ratio: auto; height: calc(100svh - 24px); min-height: 260px; }
 }
 
-/* Jump to the advice: only where the advice sits below the inputs */
-.jump { margin-top: 20px; width: 100%; min-height: 48px; }
-@media (min-width: 1040px) { .jump { display: none; } }
-.advice:focus { outline: none; }
-.advice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.advice { scroll-margin-top: 12px; }
 .text-btn.danger { color: var(--c-over); margin-left: auto; margin-right: 0; padding: 4px 10px; }
 .text-btn.danger:hover:not(:disabled) { background: var(--z-over); }
 .text-btn:disabled { opacity: .45; cursor: not-allowed; }
@@ -287,13 +278,13 @@ button:disabled { opacity: .45; cursor: default; }
 .rcard-name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rcard-sub { font-size: .78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recipe-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.recipe-bar .name { flex: 1 1 10rem; width: auto; min-width: 0; font-weight: 650; }
+.rcard-edit { font-weight: 650; font-size: 16px; padding: 8px 14px; border-color: var(--accent); min-width: 11rem; }
+.rcard .rcard-hint { font-size: .72rem; color: var(--accent-text); }
 .recipes .help { margin: 0; }
 .share-url { width: 100%; font-weight: 400; font-size: .85rem; }
 .recipes button:disabled { opacity: .45; cursor: not-allowed; }
 
 @media (max-width: 599px) {
-  .recipe-bar .name { flex-basis: 100%; }
   .recipe-bar .ghost { flex: 1 1 0; padding-left: 8px; padding-right: 8px; }
   .recipe-bar .text-btn.danger { flex: 0 0 auto; margin-left: 0; }
 }

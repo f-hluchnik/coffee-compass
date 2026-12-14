@@ -118,6 +118,9 @@ export function duplicate() {
   forget();
 }
 
+/** The undo offer has run out (the toast went away). */
+export function dismissUndo() { forget(); }
+
 export function select(id) {
   if (!state.recipes.some((r) => r.id === id)) return;
   state.active = id;

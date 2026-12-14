@@ -62,21 +62,53 @@ const TASTE_WORD = { sour: 'sour', good: 'good', bitter: 'bitter', both: 'sour +
 const summary = (r) => [grindText(r.brew.grind), `${r.brew.temp} °C`, `1:${r.brew.ratio}`, TASTE_WORD[r.feedback.taste]].filter(Boolean).join(' · ');
 
 let cardsKey = '';
+let editingId = null;                               // the card whose name is being typed
 function renderRecipes() {
   const active = cur();
-  const key = JSON.stringify([active.id, units().inClicks, state.clickUm, state.recipes.map((r) => [r.id, r.name, summary(r)])]);
+  const key = JSON.stringify([active.id, editingId, units().inClicks, state.clickUm, state.recipes.map((r) => [r.id, r.name, summary(r)])]);
   if (key !== cardsKey) {                           // rebuilding on every slider tick would drop keyboard focus
     cardsKey = key;
     $('recipe-cards').replaceChildren(...state.recipes.map((r) => {
+      if (r.id === editingId) return nameEditor(r);
       const card = h('button', { className: 'rcard', type: 'button', aria: { pressed: r.id === active.id } },
         h('span', { className: 'rcard-name', text: r.name }), h('span', { className: 'rcard-sub', text: summary(r) }));
-      card.addEventListener('click', () => { store.select(r.id); render(); $('recipe-cards').querySelector('[aria-pressed="true"]')?.focus(); });
+      if (r.id === active.id) card.title = 'Click to rename';
+      card.addEventListener('click', () => {
+        if (r.id === active.id) editingId = r.id;      // a second click on the open card renames it
+        else { store.select(r.id); timeText = ''; }
+        render();
+        const next = $('recipe-cards').querySelector(r.id === editingId ? 'input' : '[aria-pressed="true"]');
+        next?.focus();
+        if (r.id === editingId) next?.select?.();                 // typing replaces the old name
+      });
       return card;
     }));
   }
-  if (document.activeElement !== $('recipe-name')) $('recipe-name').value = active.name;
   $('recipe-del').disabled = state.recipes.length < 2;
   $('recipe-del').title = state.recipes.length < 2 ? 'Keep at least one recipe' : 'Delete this recipe (you can undo)';
+}
+
+/** The open card turned into a text field: Enter or leaving it saves, Escape cancels. */
+function nameEditor(r) {
+  const input = h('input', { className: 'text-input rcard rcard-edit', type: 'text' });
+  input.value = r.name;
+  input.maxLength = 40;
+  input.setAttribute('aria-label', 'Recipe name');
+  let done = false;
+  const finish = (save) => {
+    if (done) return;
+    done = true;
+    editingId = null;
+    if (save) store.rename(input.value);
+    render();
+    $('recipe-cards').querySelector('[aria-pressed="true"]')?.focus();
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault?.(); finish(true); }
+    if (e.key === 'Escape') finish(false);
+  });
+  input.addEventListener('blur', () => finish(true));
+  return input;
 }
 
 function renderControls() {
@@ -108,12 +140,11 @@ function renderControls() {
   $('degree-field').hidden = feedback.taste !== 'sour' && feedback.taste !== 'bitter';
 
   const seconds = parseTime(feedback.time);
-  $('time-min').value = seconds === null ? '' : Math.floor(seconds / 60);
-  $('time-sec').value = seconds === null ? '' : String(seconds % 60).padStart(2, '0');
+  if (document.activeElement !== $('time') || !timeText) $('time').value = timeText || (seconds === null ? '' : formatTime(seconds));
   const [lo, hi] = store.window_();
   const status = store.status();
   const range = `${formatTime(lo)}–${formatTime(hi)}`;
-  $('time-help').textContent = status === 'unknown' ? `From first pour to last drip. Usual for a V60: ${range}.`
+  $('time-help').textContent = timeText ? 'Could not read that. Type minutes and seconds, like 3:15 or 315.' : status === 'unknown' ? `From first pour to last drip. Usual for a V60: ${range}.`
       : `${status === 'ok' ? 'In' : status === 'fast' ? 'Faster than' : 'Slower than'} the ${state.target ? 'target' : 'usual V60'} range ${range}.`;
 
   $('target').value = state.target;
@@ -124,7 +155,23 @@ function renderControls() {
   $('clickum-o').textContent = `${state.clickUm} µm`;
   $('toast').hidden = !session.undo;
   $('toast-text').textContent = session.undoText;
+  watchToast();
   ['temp', 'grind', 'ratio', 'tf', 'gf', 'limit', 'clickum'].forEach((id) => fillTrack($(id)));
+}
+
+let timeText = '';                                   // a brew time that could not be read, shown back as typed
+
+/** The undo offer stays for a few seconds, then goes away (and Undo with it). */
+const TOAST_MS = 5000;
+let toastFor = null;
+let toastTimer = null;
+function watchToast() {
+  if (session.undo === toastFor) return;
+  toastFor = session.undo;
+  clearTimeout(toastTimer);
+  if (!toastFor) return;
+  toastTimer = setTimeout(() => { if (session.undo === toastFor) { store.dismissUndo(); render(); } }, TOAST_MS);
+  toastTimer?.unref?.();
 }
 
 function renderAdvice(a) {
@@ -134,7 +181,6 @@ function renderAdvice(a) {
   $('advice-why').textContent = a ? a.why : 'Say how it tasted to see your next step.';
   $('advice-notes').textContent = a ? a.notes.join(' ') : '';
   $('brew-next').hidden = !a?.options.length;
-  $('jump-advice').hidden = !a;
   const selected = store.chosen(a);
   box.replaceChildren(...(a?.options ?? []).map((option, i) => {
     const button = document.createElement('button');
@@ -199,15 +245,14 @@ buttons('unit', (v) => store.setSetting('grindUnit', v));
 buttons('taste', (v) => store.setFeedback({ taste: v }));
 buttons('degree', (v) => store.setFeedback({ degree: v }));
 buttons('strength', (v) => store.setFeedback({ strength: v }));
-/** Minutes and seconds are two numeric fields (a phone's number pad has no ":"). */
-function setTime() {
-  const min = Math.max(0, parseInt($('time-min').value, 10) || 0);
-  const sec = Math.min(59, Math.max(0, parseInt($('time-sec').value, 10) || 0));
-  const total = min * 60 + sec;
-  store.setFeedback({ time: total > 0 && total <= 900 ? formatTime(total) : '' });
+/** One field: "3:15", "3.15" or "315" all mean 3 minutes 15 seconds (the phone's number pad shows a "." or ","). */
+function setTime(e) {
+  const text = e.target.value.trim();
+  const seconds = parseTime(text);
+  timeText = text && seconds === null ? text : '';          // keep what was typed, and say it was not understood
+  store.setFeedback({ time: seconds === null ? '' : formatTime(seconds) });
 }
-listen('time-min', 'change', setTime);
-listen('time-sec', 'change', setTime);
+listen('time', 'change', setTime);
 listen('target', 'change', (e) => store.setSetting('target', e.target.value.trim()));
 listen('water', 'change', (e) => store.setWater(value(e)));
 listen('water-minus', 'click', () => store.setWater(cur().water - 10));
@@ -219,15 +264,9 @@ listen('brew-next', 'click', () => {
   const plain = option ? changes(store.shownBrew(), option.recipe).map((l) => l.replace(/<[^>]+>/g, '').replace(/ \(.*\)$/, '')) : [];
   store.brewNext(plain.length ? `Next cup: ${plain.join(', ')}.` : undefined);
 });
-listen('jump-advice', 'click', () => {
-  const box = $('advice');
-  box.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-  box.focus({ preventScroll: true });
-});
 listen('recipe-new', 'click', () => store.addRecipe());
 listen('recipe-dup', 'click', () => store.duplicate());
 listen('recipe-del', 'click', () => store.remove());
-listen('recipe-name', 'change', (e) => store.rename(e.target.value));
 listen('recipe-share', 'click', () => { shareRecipe(); });
 listen('reset', 'click', () => store.resetRecipe());
 listen('toast-undo', 'click', () => store.undo());

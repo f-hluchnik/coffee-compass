@@ -19,8 +19,7 @@ test('advice follows the controls on screen, with nothing to save first', () => 
 });
 
 test('"I\'ll brew this next" adopts the recipe and forgets the old taste; Undo restores', () => {
-  $('time-min').value = '4'; $('time-sec').value = '30';
-  $('time-min').fire('change', {});
+  $('time').fire('change', { target: { value: '4:30' } });
   $('brew-next').fire('click');
   assert.match($('toast-text').textContent, /^Next cup: Grind 30 clicks → \d+ clicks\.$/);   // says what was planned
   assert.ok(saved().brew.grind > 900);
@@ -47,15 +46,20 @@ test('exploring the map shows its effect and can be left', () => {
   assert.doesNotMatch($('layer-overlay').innerHTML + $('rule').textContent, /NaN|undefined/);
 });
 
-test('brew time is typed as minutes and seconds, and shown back normalised', () => {
-  $('time-min').value = '3'; $('time-sec').value = '5';
-  $('time-sec').fire('change', {});
-  assert.equal(saved().feedback.time, '3:05');
-  assert.equal($('time-sec').value, '05');
+test('brew time is one field: any usual way of typing it is shown back normalised', () => {
+  for (const typed of ['3:05', '3.05', '3,05', '305']) {
+    $('time').fire('change', { target: { value: typed } });
+    assert.equal(saved().feedback.time, '3:05', typed);
+    assert.equal($('time').value, '3:05');
+  }
   assert.match($('time-help').textContent, /In the usual V60 range 2:45–3:30/);
-  $('time-min').value = ''; $('time-sec').value = '';
-  $('time-min').fire('change', {});
+  $('time').fire('change', { target: { value: 'soon' } });          // not understood: kept as typed, with a hint
   assert.equal(saved().feedback.time, '');
+  assert.equal($('time').value, 'soon');
+  assert.match($('time-help').textContent, /Could not read/);
+  $('time').fire('change', { target: { value: '' } });
+  assert.equal($('time').value, '');
+  assert.match($('time-help').textContent, /Usual for a V60/);
 });
 
 test('sliders are filled up to their value and have dots', () => {
@@ -68,12 +72,4 @@ test('the map labels its extraction lines in percent', () => {
   assert.ok(labels.length >= 6, `only ${labels.length} labels`);
   assert.match($('layer-static').innerHTML, />18\.5%</);
   assert.match($('layer-static').innerHTML, />21\.5%</);
-});
-
-test('a button jumps to the advice once there is advice, and moves focus there', () => {
-  pick('taste', 'bitter').fire('click');
-  assert.equal($('jump-advice').hidden, false);
-  $('jump-advice').fire('click');
-  assert.equal($('advice').scrolled, true);
-  assert.equal($('advice').focused, true);
 });
