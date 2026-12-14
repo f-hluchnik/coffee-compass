@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createModel, offsetFor, RANGE, TARGET } from '../docs/js/model.js';
-import { advise, compensate, parseTime, tastedEy, timeStatus, timeWindow } from '../docs/js/advice.js';
+import { MAX_CLICKS, MAX_TEMP_STEP, DARK_MAX_TEMP, MAX_ADVISED_TEMP, advise, compensate, parseTime, tastedEy, timeStatus, timeWindow } from '../docs/js/advice.js';
 
 const brew = { grind: 660, temp: 94, ratio: 15, pours: 3, stir: 1, roast: 'light' };
 const modelFor = (taste, degree, r = brew) => createModel({ offset: offsetFor(r, tastedEy(taste, degree)) });
@@ -17,15 +17,16 @@ test('bitter: coarser, or cooler; one lever at a time', () => {
   assert.ok(temp.recipe.temp < brew.temp && temp.recipe.grind === brew.grind);
 });
 
-test('sour: finer first; "very" moves further than "a little"', () => {
+test('sour: finer first; "very" moves at least as far as "a little"', () => {
   assert.ok(first(run('sour')).grind < brew.grind);
-  assert.ok(first(run('sour', { degree: 'very' })).grind < first(run('sour')).grind);
+  assert.ok(first(run('sour', { degree: 'very' })).grind <= first(run('sour')).grind);
 });
 
 test('sour but slow: do not grind finer', () => {
   const a = run('sour', { time: 'slow' });
   assert.ok(a.options.every((o) => o.recipe.grind >= brew.grind));
-  assert.ok(first(a).temp > brew.temp);
+  assert.equal(a.options[0].id, 'paired');                 // the move that also fixes the flow comes first
+  assert.ok(a.options.some((o) => o.id === 'temp' && o.recipe.temp > brew.temp));
   const paired = a.options.find((o) => o.id === 'paired').recipe;
   assert.ok(paired.grind > brew.grind && paired.temp > brew.temp);
 });
@@ -81,9 +82,35 @@ test('brew time: parsing and windows', () => {
 test('dark roast: warns about hot water, only when the cup is not already good', () => {
   const dark = { ...brew, roast: 'dark', temp: 95 };
   assert.match(run('bitter', { brew: dark }).notes.join(' '), /Dark roasts/);
-  assert.match(run('sour', { brew: { ...dark, temp: 92 } }).notes.join(' '), /Dark roasts/);   // the advice itself heats it up
   assert.doesNotMatch(run('good', { brew: dark }).notes.join(' '), /Dark roasts/);
   assert.doesNotMatch(run('bitter', { brew }).notes.join(' '), /Dark roasts/);
+});
+
+test('dark roast: never advises water hotter than the ceiling it warns about', () => {
+  const dark = { ...brew, roast: 'dark', temp: 90 };
+  for (const degree of ['little', 'very']) for (const time of ['unknown', 'slow']) {
+    const a = run('sour', { brew: dark, degree, time });
+    assert.ok(a.options.every((o) => o.recipe.temp <= DARK_MAX_TEMP), `${degree}/${time}`);
+    assert.ok(a.options.length, 'still has something to offer');
+  }
+  // an already-too-hot brew may still be told to cool down
+  assert.ok(run('bitter', { brew: { ...dark, temp: 95 } }).options.some((o) => o.recipe.temp < 95));
+  // and no roast is sent past the general ceiling
+  const hot = { ...brew, temp: 96 };
+  assert.ok(run('sour', { brew: hot, degree: 'very' }).options.every((o) => o.recipe.temp <= MAX_ADVISED_TEMP));
+});
+
+test('one recommendation moves at most a few clicks and degrees; taste again, then repeat', () => {
+  for (const base of [brew, { ...brew, grind: 510, temp: 93 }, { ...brew, grind: 780, temp: 88 }]) {
+    for (const taste of ['sour', 'bitter', 'both']) for (const degree of ['little', 'very']) for (const time of ['unknown', 'slow', 'fast']) {
+      for (const strength of ['ok', 'weak', 'strong']) {
+        for (const o of run(taste, { brew: base, degree, time, strength }).options) {
+          assert.ok(Math.abs(o.recipe.grind - base.grind) <= MAX_CLICKS * 30, `${taste}/${degree}/${time}/${strength} ${o.id} grind`);
+          assert.ok(Math.abs(o.recipe.temp - base.temp) <= MAX_TEMP_STEP, `${taste}/${degree}/${time}/${strength} ${o.id} temp`);
+        }
+      }
+    }
+  }
 });
 
 test('flat, sour cup: stir more (then pour more) is offered, but not when it ran slow', () => {
@@ -96,17 +123,18 @@ test('flat, sour cup: stir more (then pour more) is offered, but not when it ran
   assert.equal(run('bitter').options.some((o) => o.id === 'agitate'), false);
 });
 
-test('a sour or bitter cup lies outside the balanced band, and the advice brings it inside', () => {
+test('a sour or bitter cup lies outside the balanced band, and the advice brings it closer (a little: inside)', () => {
   for (const taste of ['sour', 'bitter']) for (const degree of ['little', 'very']) {
     const model = modelFor(taste, degree);
     const ey = model.ey(brew);
     assert.ok(ey < TARGET.low || ey > TARGET.high, `${taste}/${degree} at ${ey}`);
     for (const o of run(taste, { degree }).options.filter((x) => x.id !== 'agitate' && x.id !== 'gentle')) {
-      assert.ok(o.ey >= TARGET.low && o.ey <= TARGET.high, `${taste}/${degree} ${o.id} lands at ${o.ey}`);
+      if (degree === 'little') assert.ok(o.ey >= TARGET.low && o.ey <= TARGET.high, `${taste}/${degree} ${o.id} lands at ${o.ey}`);
+      else assert.ok(Math.abs(o.ey - TARGET.center) < Math.abs(ey - TARGET.center), `${taste}/${degree} ${o.id} moves toward the band`);
     }
   }
 });
 
-test('"very" asks for a bigger change than "a little"', () => {
-  assert.ok(first(run('bitter', { degree: 'very' })).grind > first(run('bitter')).grind);
+test('"very" never asks for a smaller change than "a little"', () => {
+  assert.ok(first(run('bitter', { degree: 'very' })).grind >= first(run('bitter')).grind);
 });

@@ -17,6 +17,11 @@ export const OUTSIDE = { little: 0.3, very: 1.0 };
 export const AIM = 0.8;
 export const RATIO_STEP = 1;
 export const DARK_MAX_TEMP = 92;
+/** Hottest water the advice will ask for (any roast). */
+export const MAX_ADVISED_TEMP = 97;
+/** One recommendation moves the grind at most this many clicks and the water this many °C; taste again, then repeat. */
+export const MAX_CLICKS = 3;
+export const MAX_TEMP_STEP = 3;
 
 /**
  * Usual total brew time (s) for a V60, from first pour to last drip: 2:45 to 3:30.
@@ -74,7 +79,9 @@ export function advise({ model, brew, taste, degree = 'little', strength = 'ok',
 
   const usable = (r) => r && inRange(r.temp, RANGE.temp) && inRange(r.grind, RANGE.grind)
     // never advise going (further) into the clogging zone
-    && !(r.grind < limit && r.grind < brew.grind);
+    && !(r.grind < limit && r.grind < brew.grind)
+    // never advise hotter water than the app itself calls harsh or sensible
+    && !(r.temp > brew.temp && r.temp > (r.roast === 'dark' ? DARK_MAX_TEMP : MAX_ADVISED_TEMP));
   const add = (id, title, recipe) => {
     if (!usable(recipe) || options.some((o) => o.id === id)) return;
     const ey = model.ey(recipe);
@@ -85,16 +92,18 @@ export function advise({ model, brew, taste, degree = 'little', strength = 'ok',
   const grindTo = (r, target, force = 0) => {
     let n = Math.round((model.solve.grind(r, target) - r.grind) / grindStep);
     if (force && Math.sign(n) !== force) n = force;
+    n = Math.max(-MAX_CLICKS, Math.min(MAX_CLICKS, n));
     return { ...r, grind: r.grind + n * grindStep };
   };
   const tempTo = (r, target, force = 0) => {
     let t = Math.round(model.solve.temp(r, target));
     if (force && Math.sign(t - r.temp) !== force) t = r.temp + force;
+    t = Math.max(r.temp - MAX_TEMP_STEP, Math.min(r.temp + MAX_TEMP_STEP, t));
     return { ...r, temp: t };
   };
   /** Coarser (+1) or finer (−1) with temperature making up for it: the same extraction, another flow. */
   const paired = (r, direction, target = TARGET.center) => {
-    const tries = [2, 3, 4].map((n) => tempTo({ ...r, grind: r.grind + direction * n * grindStep }, target))
+    const tries = [1, 2, 3].map((n) => tempTo({ ...r, grind: r.grind + direction * n * grindStep }, target))
       .filter(usable);
     tries.sort((a, b) => Math.abs(model.ey(a) - target) - Math.abs(model.ey(b) - target));
     return tries[0];
@@ -114,11 +123,12 @@ export function advise({ model, brew, taste, degree = 'little', strength = 'ok',
     why = sour ? 'Sourness usually means too little was extracted from the coffee.'
       : 'Bitterness and dryness usually mean too much was extracted.';
     if (contradicts) {
-      temp();
       if (sour) {
         add('paired', 'Grind coarser and use hotter water', paired(dosed, 1, target));
+        temp();
         notes.push('Sour but slow often means the bed clogged and water found shortcuts. Grinding finer would likely make that worse, so use heat for extraction. A coarser grind with hotter water fixes the flow and keeps extraction.');
       } else {
+        temp();
         add('gentle', 'Pour more gently', gentler(dosed));
         notes.push('Bitter but fast often means water ran through channels. Check that the bed ends up flat.');
         grind();

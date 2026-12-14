@@ -60,8 +60,8 @@ const forget = () => { session.undo = null; };
 
 export function setBrew(patch) { Object.assign(cur().brew, patch); reset(); forget(); }
 export function setFeedback(patch) { Object.assign(cur().feedback, patch); reset(); forget(); }
-export function setWater(grams) { if (Number.isFinite(grams)) cur().water = clamp(Math.round(grams), WATER_RANGE); reset(); }
-export function setSetting(key, value) { state[key] = value; reset(); }
+export function setWater(grams) { if (Number.isFinite(grams)) cur().water = clamp(Math.round(grams), WATER_RANGE); reset(); forget(); }
+export function setSetting(key, value) { state[key] = value; reset(); forget(); }
 export function choose(id) { session.choice = id; session.explore = null; }
 export function explore(patch) { session.explore = patch && { ...(session.explore ?? chosen()?.recipe ?? shownBrew()), ...patch }; }
 
@@ -137,6 +137,7 @@ export function rename(name) {
   const clean = sanitizeName(name, cur().name);
   if (clean === cur().name) return;
   cur().name = state.recipes.some((r) => r !== cur() && r.name === clean) ? unique(clean) : clean;
+  forget();
 }
 
 /** A recipe that came in through a link becomes a new card; the user's own cards are not touched. */

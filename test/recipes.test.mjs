@@ -168,3 +168,14 @@ test('opening a shared recipe adds a card, keeps the others and can be undone', 
   S.select(mine);
   assert.equal(S.cur().brew.temp, 91);
 });
+
+test('undo is dropped by later unrelated edits (name, water, settings)', () => {
+  for (const edit of [() => S.rename('Mine'), () => S.setWater(500), () => S.setSetting('grindUnit', 'um')]) {
+    fresh();
+    S.setFeedback({ taste: 'bitter', degree: 'little' });
+    S.brewNext();
+    assert.ok(S.session.undo, 'undo available after brewNext');
+    edit();
+    assert.equal(S.session.undo, null);
+  }
+});
