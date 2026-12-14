@@ -28,7 +28,13 @@ export const MAX_TEMP_STEP = 3;
  * Other brewers differ, so the user can set their own target (the window is then ±20 s around it).
  */
 export const V60_WINDOW = [165, 210];
-export const timeWindow = (target = null) => (target ? [target - 20, target + 20] : V60_WINDOW);
+/** The usual window suits about 300 g of water; every 100 g more or less moves it about 30 s (at most ±90 s). */
+export const WATER_BASE = 300;
+export const timeWindow = (target = null, water = WATER_BASE) => {
+  if (target) return [target - 20, target + 20];
+  const shift = Math.round(Math.max(-90, Math.min(90, (water - WATER_BASE) * 0.3)) / 5) * 5;
+  return [V60_WINDOW[0] + shift, V60_WINDOW[1] + shift];
+};
 
 export const timeStatus = (seconds, [lo, hi]) =>
   (!seconds ? 'unknown' : seconds < lo ? 'fast' : seconds > hi ? 'slow' : 'ok');
@@ -55,6 +61,9 @@ export function gentler(r) {
   return null;
 }
 
+/** What `gentler` actually does, in the words a person would use. */
+export const gentlerTitle = (from, to) => (to.stir < from.stir ? (to.stir === 0 ? 'Skip the swirl' : 'Stir less') : 'One pour fewer');
+
 /** One step more agitation: stirring first, then pours (never above the slider limits). */
 export function livelier(r) {
   if (r.stir < RANGE.stir[1]) return { ...r, stir: r.stir + 1 };
@@ -70,11 +79,15 @@ export function livelier(r) {
 export function advise({ model, brew, taste, degree = 'little', strength = 'ok', time = 'unknown', grindStep = 30, limit = 410 }) {
   if (!taste) return null;
   const eyNow = model.ey(brew);
-  const ratio = Math.min(RANGE.ratio[1], Math.max(RANGE.ratio[0],
-    brew.ratio + (strength === 'weak' ? -RATIO_STEP : strength === 'strong' ? RATIO_STEP : 0)));
+  // One thing at a time: a taste problem is fixed first, and strength waits for the next cup.
+  const strengthFirst = taste === 'good';
+  const wanted = brew.ratio + (strength === 'weak' ? -RATIO_STEP : strength === 'strong' ? RATIO_STEP : 0);
+  const ratio = strengthFirst ? Math.min(RANGE.ratio[1], Math.max(RANGE.ratio[0], wanted)) : brew.ratio;
   const dosed = { ...brew, ratio };
   const doseChanged = ratio !== brew.ratio;
   const notes = [];
+  if (strength !== 'ok' && !strengthFirst) notes.push(`The cup was also ${strength === 'weak' ? 'weak' : 'strong'}. Fix the taste first, then change the dose on the cup after.`);
+  if (strengthFirst && strength !== 'ok' && !doseChanged) notes.push(`Already at the ${strength === 'weak' ? 'strongest' : 'weakest'} ratio this app covers (1:${brew.ratio}).`);
   const options = [];
 
   const usable = (r) => r && inRange(r.temp, RANGE.temp) && inRange(r.grind, RANGE.grind)
@@ -102,12 +115,15 @@ export function advise({ model, brew, taste, degree = 'little', strength = 'ok',
     return { ...r, temp: t };
   };
   /** Coarser (+1) or finer (−1) with temperature making up for it: the same extraction, another flow. */
-  const paired = (r, direction, target = TARGET.center) => {
-    const tries = [1, 2, 3].map((n) => tempTo({ ...r, grind: r.grind + direction * n * grindStep }, target))
+  const paired = (r, direction, target = TARGET.center, fewest = 1) => {
+    const tries = [1, 2, 3].filter((n) => n >= fewest).map((n) => tempTo({ ...r, grind: r.grind + direction * n * grindStep }, target))
       .filter(usable);
     tries.sort((a, b) => Math.abs(model.ey(a) - target) - Math.abs(model.ey(b) - target));
     return tries[0];
   };
+
+  /** Less agitation, named for what changes (stirring first, then a pour). */
+  const gentle = () => { const soft = gentler(dosed); if (soft) add('gentle', gentlerTitle(dosed, soft), soft); };
 
   let headline, why;
   if (taste === 'sour' || taste === 'bitter') {
@@ -129,8 +145,8 @@ export function advise({ model, brew, taste, degree = 'little', strength = 'ok',
         notes.push('Sour but slow often means the bed clogged and water found shortcuts. Grinding finer would likely make that worse, so use heat for extraction. A coarser grind with hotter water fixes the flow and keeps extraction.');
       } else {
         temp();
-        add('gentle', 'Pour more gently', gentler(dosed));
-        notes.push('Bitter but fast often means water ran through channels. Check that the bed ends up flat.');
+        gentle();
+        notes.push('Bitter but fast often means water ran through channels. Pour low and slow in small circles, keep the water off the paper, and check that the bed ends up flat.');
         grind();
       }
     } else {
@@ -147,34 +163,40 @@ export function advise({ model, brew, taste, degree = 'little', strength = 'ok',
     headline = 'Even out the extraction';
     why = 'Sour and bitter together (or a drying finish) usually means some grounds gave too much and others too little.';
     const coarser = { ...dosed, grind: dosed.grind + 2 * grindStep };
-    const soft = gentler(dosed);
     if (time === 'fast') {
-      add('gentle', 'Pour more gently', soft);
+      gentle();
       notes.push('It also ran fast: pour in slow circles, keep off the paper and level the bed.');
     } else {
       add('grind', 'Grind a bit coarser', coarser);
-      add('gentle', 'Pour more gently', soft);
+      gentle();
     }
     if (!options.length) notes.push('Pour low and slow, wet all the grounds in the bloom and finish with a flat bed.');
   } else {
     headline = doseChanged ? 'Same taste, different strength' : 'Keep this recipe';
     why = doseChanged ? 'Only the dose needs to change. Grind makes up for what the new ratio does to extraction.'
       : 'It tasted good. That beats any brew time.';
-    if (doseChanged) add('grind', 'Change the dose', grindTo(dosed, TARGET.center));
+    // Keeping the grind is the safer first move (a finer grind with more coffee can stall the drain).
     if (doseChanged) add('temp', 'Change the dose, keep the grind', tempTo(dosed, TARGET.center));
+    if (doseChanged) add('grind', 'Change the dose and the grind', grindTo(dosed, TARGET.center));
     if (time === 'slow' || time === 'fast') {
       const slow = time === 'slow';
       add('paired', slow ? 'Optional: drain faster, same extraction' : 'Optional: drain slower, same extraction',
-        paired(dosed, slow ? 1 : -1));
-      notes.push(`It ran ${time}. Change that only if it bothers you: grind and temperature move together so the cup stays similar.`);
+        paired(dosed, slow ? 1 : -1, TARGET.center, 2));
+      notes.push(`It ran ${time}. Change that only if it bothers you: grind and temperature move together so the cup stays similar. Brew time also varies from cup to cup with how you pour, so one click would not show.`);
     }
   }
 
   if (doseChanged) notes.push(strength === 'weak' ? 'The extra coffee is for the weak cup.' : 'The smaller dose is for the strong cup.');
   // Nothing fits inside the limits: the dose and technique are what is left.
   if (!options.length && taste !== 'good') {
-    add('gentle', 'Pour more gently', gentler(dosed));
+    gentle();
     if (!options.length) notes.push('Grind and temperature are at their limits here. Try a different filter or coffee.');
+  }
+  // Say why the temperature lever is missing instead of leaving a gap.
+  if ((taste === 'sour' || taste === 'bitter') && !options.some((o) => o.id === 'temp')) {
+    const ceiling = brew.roast === 'dark' ? DARK_MAX_TEMP : MAX_ADVISED_TEMP;
+    if (taste === 'sour' && brew.temp >= ceiling) notes.push(`Already at ${brew.temp} °C, as hot as this app advises${brew.roast === 'dark' ? ' for dark roasts' : ''}, so the grind is the lever.`);
+    if (taste === 'bitter' && brew.temp <= RANGE.temp[0]) notes.push(`Already at ${brew.temp} °C, the coolest this app covers, so the grind is the lever.`);
   }
   if (brew.roast === 'dark' && taste !== 'good' && (brew.temp > DARK_MAX_TEMP || options.some((o) => o.recipe.temp > DARK_MAX_TEMP))) {
     notes.push(`Dark roasts turn harsh and ashy above about ${DARK_MAX_TEMP} °C. Try ${DARK_MAX_TEMP - 4}–${DARK_MAX_TEMP} °C before anything else.`);

@@ -52,7 +52,7 @@ test('brew time is one field: any usual way of typing it is shown back normalise
     assert.equal(saved().feedback.time, '3:05', typed);
     assert.equal($('time').value, '3:05');
   }
-  assert.match($('time-help').textContent, /In the usual V60 range 2:45–3:30/);
+  assert.match($('time-help').textContent, /In the usual V60 range 2:45–3:30 for 300 g/);
   $('time').fire('change', { target: { value: 'soon' } });          // not understood: kept as typed, with a hint
   assert.equal(saved().feedback.time, '');
   assert.equal($('time').value, 'soon');

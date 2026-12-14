@@ -144,8 +144,8 @@ function renderControls() {
   const [lo, hi] = store.window_();
   const status = store.status();
   const range = `${formatTime(lo)}–${formatTime(hi)}`;
-  $('time-help').textContent = timeText ? 'Could not read that. Type minutes and seconds, like 3:15 or 315.' : status === 'unknown' ? `From first pour to last drip. Usual for a V60: ${range}.`
-      : `${status === 'ok' ? 'In' : status === 'fast' ? 'Faster than' : 'Slower than'} the ${state.target ? 'target' : 'usual V60'} range ${range}.`;
+  $('time-help').textContent = timeText ? 'Could not read that. Type minutes and seconds, like 3:15 or 315.' : status === 'unknown' ? `From first pour to last drip. Usual for a V60 with ${cur().water} g: ${range}.`
+      : `${status === 'ok' ? 'In' : status === 'fast' ? 'Faster than' : 'Slower than'} the ${state.target ? 'target' : 'usual V60'} range ${range}${state.target ? '' : ` for ${cur().water} g`}.`;
 
   $('target').value = state.target;
   for (const id of ['tf', 'gf', 'limit', 'clickum']) $(id).value = id === 'clickum' ? state.clickUm : state[id];

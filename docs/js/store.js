@@ -32,7 +32,7 @@ export const session = { choice: null, explore: null, undo: null, undoText: '' }
 export const cur = () => state.recipes.find((r) => r.id === state.active) ?? state.recipes[0];
 export const units = () => grindUnits(state);
 export const dose = (ratio = cur().brew.ratio) => cur().water / ratio;
-export const window_ = () => timeWindow(parseTime(state.target));
+export const window_ = () => timeWindow(parseTime(state.target), cur().water);
 export const status = () => timeStatus(parseTime(cur().feedback.time), window_());
 
 /** The map is anchored so that the tasted brew sits where its taste says. */
