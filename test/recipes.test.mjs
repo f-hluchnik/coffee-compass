@@ -126,18 +126,18 @@ test('a shared link round-trips: recipe, water, taste and brew time', () => {
   const recipe = { name: 'Kenya AA', brew: { grind: 510, temp: 93, ratio: 16.5, pours: 3, stir: 1, roast: 'light' }, water: 300,
     feedback: { taste: 'bitter', degree: 'little', strength: 'ok', time: '4:10' }, notes: '' };
   const text = encodeShare(recipe);
-  assert.match(text, /^[A-Za-z0-9_-]+$/);                      // URL-safe, nothing to escape
-  assert.ok(text.length <= 24, `short: ${text.length}`);
+  assert.match(text, /^[a-z-]+\.[A-Za-z0-9_-]+$/);            // syllables, then the name; URL-safe, nothing to escape
+  assert.match(text, /^([bdfghjklmnprstvz][aeiou]){3}(-([bdfghjklmnprstvz][aeiou]){3}){2}\./);
   assert.deepEqual(decodeShare(`#${text}`), recipe);
   assert.deepEqual(decodeShare(text), recipe);
 });
 
-test('a link without a name of your own is 10 characters', () => {
+test('a link without a name of your own is 20 characters, like kebola-tuminu-radesa', () => {
   const brew = { grind: 510, temp: 93, ratio: 16.5, pours: 3, stir: 1, roast: 'light' };
   const feedback = { taste: 'bitter', degree: 'little', strength: 'ok', time: '4:10' };
   for (const name of ['Recipe 1', 'Recipe 12', 'Recipe 3 copy', 'Recipe 3 copy (2)']) {
     const text = encodeShare({ name, brew, water: 300, feedback, notes: '' });
-    assert.equal(text.length, 10, name);
+    assert.match(text, /^[a-z]{6}-[a-z]{6}-[a-z]{6}$/, name);
     assert.equal(decodeShare(text).name, 'Shared recipe');             // an auto-made name is not worth sending
   }
   assert.equal(decodeShare(encodeShare({ name: 'Kenya', brew, water: 300, feedback, notes: '' })).name, 'Kenya');
@@ -189,16 +189,47 @@ test('notes are validated like everything else', () => {
   assert.equal(sanitizeNotes('x'.repeat(3000)).length, NOTES_MAX);
 });
 
+test('the code is forgiving about how it was typed or pasted', () => {
+  const recipe = { name: 'Recipe 1', brew: { ...START }, water: 300, feedback: noFeedback(), notes: '' };
+  const code = encodeShare(recipe);
+  const want = decodeShare(code);
+  for (const variant of [code.toUpperCase(), code.replace(/-/g, ''), code.replace(/-/g, ' '), `#${code}`, ` ${code}\n`]) {
+    assert.deepEqual(decodeShare(variant), want, JSON.stringify(variant));
+  }
+});
+
+test('every syllable code round-trips through the packing (random recipes)', () => {
+  let seed = 7;
+  const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+  for (let i = 0; i < 300; i++) {
+    const recipe = {
+      name: 'x', brew: { grind: 300 + rnd(801), temp: 85 + rnd(16), ratio: 12 + rnd(17) / 2, pours: 1 + rnd(6), stir: rnd(4), roast: ['light', 'medium', 'dark'][rnd(3)] },
+      water: 50 + rnd(951), feedback: { taste: ['sour', 'bitter', 'good', 'both', null][rnd(5)], degree: 'little', strength: ['weak', 'ok', 'strong'][rnd(3)], time: '' }, notes: '',
+    };
+    if (recipe.feedback.taste === 'sour' || recipe.feedback.taste === 'bitter') recipe.feedback.degree = rnd(2) ? 'very' : 'little';
+    if (recipe.feedback.taste) recipe.feedback.time = `${rnd(15)}:${String(rnd(60)).padStart(2, '0')}`;
+    if (recipe.feedback.time === '0:00') recipe.feedback.time = '';
+    assert.deepEqual(decodeShare(encodeShare(recipe)), recipe, JSON.stringify(recipe));
+  }
+});
+
 test('garbage after the # is not a recipe', () => {
-  for (const bad of ['gA', '!!!!', 'g'.repeat(40), 'gAAAAAAAAA/', 'AAAAAAAAAA', '_'.repeat(10), 'g'.repeat(10) + '=']) {
+  for (const bad of ['gA', '!!!!', 'g'.repeat(40), 'kebola-tuminu', 'kebola-tuminu-radesx', 'zuzuzu-zuzuzu-zuzuzu', 'kebola-tuminu-radesa.', 'kebola-tuminu-radesa.!!', '.', 'kebola-tuminu-radesa=']) {
     const r = decodeShare(bad);
     assert.ok(r === null || (r.brew.grind >= 300 && r.brew.grind <= 1100), bad);
   }
-  assert.equal(decodeShare('AAAAAAAAAA'), null);                // unknown version
-  const flagged = (first, rest) => Buffer.from([first, 0, 0, 0, 0, 0, 0, ...rest]).toString('base64url');
-  assert.equal(decodeShare(flagged(0b10100000, [255])), null);  // name longer than the link
-  assert.equal(decodeShare(flagged(0b10100000, [])), null);     // name promised, none sent
-  assert.equal(decodeShare(flagged(0b10000000, [65])), null);   // bytes left over with no flag for them
+  const alpha = 'bdfghjklmnprstvz', vow = 'aeiou';
+  const code = (bytes, tail = '') => {                          // the syllable code of 7 bytes, built independently
+    let n = bytes.reduce((a, b) => a * 256n + BigInt(b), 0n);
+    const sy = [];
+    for (let i = 0; i < 9; i++, n /= 80n) sy.unshift(alpha[Number(n % 80n) / 5 | 0] + vow[Number(n % 80n) % 5]);
+    return sy.join('') + tail;
+  };
+  assert.equal(decodeShare(code([0, 0, 0, 0, 0, 0, 0])), null);                      // unknown version
+  assert.ok(decodeShare(code([0b10000000, 0, 0, 0, 0, 0, 0])));                       // the plain case
+  assert.equal(decodeShare(code([0b10100000, 0, 0, 0, 0, 0, 0], '.')), null);         // name promised, none sent
+  assert.equal(decodeShare(code([0b10100000, 0, 0, 0, 0, 0, 0], '.' + Buffer.from([255]).toString('base64url'))), null);   // name longer than the link
+  assert.equal(decodeShare(code([0b10000000, 0, 0, 0, 0, 0, 0], '.QQ')), null);       // bytes left over with no flag for them
 });
 
 test('notes belong to their card: saved, copied by Duplicate, and not leaked to others', () => {

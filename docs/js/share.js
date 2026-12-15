@@ -13,11 +13,12 @@ export const SHARED_NAME = 'Shared recipe';
 /*
  * A link is a short code, meant to be pasted into a message or a notes app, not read:
  *
- *   #kq3vTn_8aQ
+ *   #kebola-tuminu-radesa
  *
- * The brew, water, taste and time are packed into 56 bits (7 bytes) and written in URL-safe
- * base64, which is 10 characters. A name is added only when you gave the card one of your own, and
- * notes only when you ticked the box. Nothing is looked up anywhere: the code is the recipe. (A
+ * The brew, water, taste and time are packed into 56 bits (7 bytes) and written as nine
+ * pronounceable syllables (16 consonants x 5 vowels, 80 per syllable), in groups of three. Letters
+ * only, case does not matter, hyphens are optional. A name is added only when you gave the card one
+ * of your own, and notes only when you ticked the box; both follow after a "." in URL-safe base64. Nothing is looked up anywhere: the code is the recipe. (A
  * shorter code than this would need a server that remembers recipes, and this app sends nothing
  * anywhere.) Older links in the `g=510&t=93&…` form still open.
  *
@@ -31,6 +32,9 @@ const ROASTS = ['light', 'medium', 'dark'];
 const TASTES = [null, 'sour', 'bitter', 'good', 'both'];
 const STRENGTHS = ['ok', 'weak', 'strong'];
 const FIELDS = 56;                                 // bits of numbers
+const CONSONANTS = 'bdfghjklmnprstvz';
+const VOWELS = 'aeiou';
+const SYLLABLES = 9;                               // 80^9 > 2^56
 const AUTO_NAME = /^Recipe \d+( copy( \(\d+\))?)?$/;      // names the app made up are not worth sending
 
 const bytesToText = (b) => new TextDecoder().decode(b);
@@ -43,6 +47,28 @@ const fromBase64Url = (text) => {
   if (!/^[A-Za-z0-9_-]+$/.test(text)) return null;
   try { return Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)); } catch { return null; }
 };
+
+/** 7 bytes as nine syllables like "kebola-tuminu-radesa", and back (null when it is not such a code). */
+function toSyllables(bytes) {
+  let n = 0n;
+  for (const b of bytes) n = (n << 8n) | BigInt(b);
+  const out = [];
+  for (let i = 0; i < SYLLABLES; i++, n /= 80n) {
+    const d = Number(n % 80n);
+    out.unshift(CONSONANTS[Math.floor(d / 5)] + VOWELS[d % 5]);
+  }
+  return out.join('').match(/.{6}/g).join('-');
+}
+function fromSyllables(text) {
+  const letters = text.toLowerCase().replace(/[-\s]/g, '');
+  if (!/^([bdfghjklmnprstvz][aeiou]){9}$/.test(letters)) return null;
+  let n = 0n;
+  for (let i = 0; i < letters.length; i += 2) n = n * 80n + BigInt(CONSONANTS.indexOf(letters[i]) * 5 + VOWELS.indexOf(letters[i + 1]));
+  if (n >= 1n << BigInt(FIELDS)) return null;
+  const out = new Uint8Array(FIELDS / 8);
+  for (let i = out.length - 1; i >= 0; i--, n >>= 8n) out[i] = Number(n & 255n);
+  return out;
+}
 
 /** Writes and reads fields of a given number of bits, most significant bit first. */
 function bitsWriter() {
@@ -85,12 +111,11 @@ export function encodeShare({ name, brew, water, feedback, notes = '' }, { withN
   w.put(Math.max(0, STRENGTHS.indexOf(feedback.strength)), 2);
   w.put(upTo(parseSeconds(feedback.time), 1023), 10);
   const head = w.bytes();
-  const out = new Uint8Array(head.length + (nameBytes.length ? 1 + nameBytes.length : 0) + noteBytes.length);
-  out.set(head);
-  let at = head.length;
-  if (nameBytes.length) { out[at++] = nameBytes.length; out.set(nameBytes, at); at += nameBytes.length; }
-  out.set(noteBytes, at);
-  return toBase64Url(out);
+  const tail = new Uint8Array((nameBytes.length ? 1 + nameBytes.length : 0) + noteBytes.length);
+  let at = 0;
+  if (nameBytes.length) { tail[at++] = nameBytes.length; tail.set(nameBytes, at); at += nameBytes.length; }
+  tail.set(noteBytes, at);
+  return toSyllables(head) + (tail.length ? `.${toBase64Url(tail)}` : '');
 }
 
 function parseSeconds(t) {
@@ -99,9 +124,14 @@ function parseSeconds(t) {
 }
 
 function decodePacked(raw) {
-  const b = fromBase64Url(raw);
+  const dot = raw.indexOf('.');
+  const first = fromSyllables(dot < 0 ? raw : raw.slice(0, dot));
+  const rest = dot < 0 ? new Uint8Array(0) : fromBase64Url(raw.slice(dot + 1));
+  if (!first || !rest) return null;
+  const b = new Uint8Array(first.length + rest.length);
+  b.set(first);
+  b.set(rest, first.length);
   const head = FIELDS / 8;
-  if (!b || b.length < head) return null;
   const r = bitsReader(b);
   if (r.get(2) !== VERSION) return null;
   const hasName = r.get(1), hasNotes = r.get(1);

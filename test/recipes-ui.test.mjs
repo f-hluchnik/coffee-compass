@@ -58,7 +58,7 @@ test('share copies a link that opens as the same recipe', async () => {
   $('recipe-share').fire('click');
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(copied.length, 1);
-  assert.match(copied[0], /^https:\/\/example\.test\/coffee\/#[A-Za-z0-9_-]{16,40}$/);
+  assert.match(copied[0], /^https:\/\/example\.test\/coffee\/#[a-z]{6}-[a-z]{6}-[a-z]{6}\.[A-Za-z0-9_-]+$/);
   assert.match($('share-msg').textContent, /Link copied/);
   assert.equal($('share-url').hidden, true);
 });
