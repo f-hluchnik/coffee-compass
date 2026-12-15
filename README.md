@@ -35,7 +35,7 @@ npm start     # http://localhost:8080 (ES modules do not work over file://)
 | Good | Keep it. If the time is off: move grind and temperature together. |
 | Too weak / strong | Change the dose; grind or temperature keeps extraction in place. |
 
-**Sharing:** the Share button makes a link that contains the recipe, its water, brew time and taste (after the `#`, which browsers never send to a server, so nothing is uploaded). Whoever opens it gets a new card; their own cards are untouched, and they can switch back at any time or Undo. They brew it, taste it, and their own taste then calibrates the map.
+**Sharing:** the Share button makes a short link (a code, not meant to be read) that contains the recipe, its water, brew time and taste, and your notes if you tick the box (after the `#`, which browsers never send to a server, so nothing is uploaded). Paste it into a notes app or a message and it is your recipe, whatever happens to the browser storage. Whoever opens it gets a new card; their own cards are untouched, and they can switch back at any time or Undo. They brew it, taste it, and their own taste then calibrates the map.
 
 The map's axes are grind and temperature. Drag the dot to try other settings; the text says how to cancel the effect.
 Dose, pours, stirring and roast are drawn as an equivalent grind.

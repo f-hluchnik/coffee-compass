@@ -10,6 +10,7 @@ export const START = Object.freeze({ ...DEFAULT_RECIPE, grind: 660, temp: 94, ra
 export const WATER_RANGE = [50, 1000];
 export const WATER_DEFAULT = 300;
 export const NAME_MAX = 40;
+export const NOTES_MAX = 1000;            // one limit, for the box and for a link
 export const MAX_RECIPES = 500;          // only a guard against a corrupt store, not a limit for people
 
 export const noFeedback = () => ({ taste: null, degree: 'little', strength: 'ok', time: '' });
@@ -39,6 +40,12 @@ export function sanitizeFeedback(f) {
 
 export const sanitizeWater = (v) => clamp(Math.round(number(v, WATER_DEFAULT)), WATER_RANGE);
 
+/** Notes are free text, shown as text only. Line breaks stay; control characters go. */
+export function sanitizeNotes(v) {
+  if (typeof v !== 'string') return '';
+  return v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').slice(0, NOTES_MAX);
+}
+
 /** Names are shown as text only, never as markup. */
 export function sanitizeName(v, fallback) {
   const name = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) : '';
@@ -49,5 +56,5 @@ let counter = 0;
 export const newId = () => `r${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 export const newRecipe = (name, over = {}) => ({
-  id: newId(), name, brew: { ...START }, water: WATER_DEFAULT, feedback: noFeedback(), ...over,
+  id: newId(), name, brew: { ...START }, water: WATER_DEFAULT, feedback: noFeedback(), notes: '', ...over,
 });
