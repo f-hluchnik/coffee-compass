@@ -19,7 +19,7 @@ export class El {
   setAttribute(k, v) { this.attrs[k] = String(v); }
   replaceChildren(...c) { this._kids = c; }
   append(...c) { this._kids.push(...c); }
-  focus() { this.focused = true; } scrollIntoView() { this.scrolled = true; } setPointerCapture() {}
+  focus() { this.focused = true; globalThis.document.activeElement = this; } scrollIntoView() { this.scrolled = true; } setPointerCapture() {}
   getBoundingClientRect() { return { width: 900, height: 620, left: 0, top: 0 }; }
   querySelector(sel) { return (this._q ||= {})[sel] ||= new El(sel); }
   get title() { return this._title ?? ''; }
@@ -42,6 +42,7 @@ export async function loadApp(seed = null, { hash = '', share = null } = {}) {
       return (dataEls[key] ||= [...HTML.matchAll(new RegExp(`data-${key}="([^"]+)"`, 'g'))].map((x) => { const e = new El(); e.dataset[key] = x[1]; return e; }));
     },
     documentElement: new El('html'),
+    activeElement: null,
   };
   const store = new Map();
   if (seed) store.set('kompas-v6', JSON.stringify(seed));

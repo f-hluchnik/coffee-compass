@@ -84,8 +84,9 @@
     </div>
 
     <div class="results">
-      <section class="card advice" aria-labelledby="advice-title" aria-live="polite">
+      <section class="card advice" aria-labelledby="advice-title">
         <h2 id="advice-title">Your next cup</h2>
+        <p id="advice-status" class="visually-hidden" role="status"></p>
         <p id="advice-why" class="muted"></p>
         <p id="one-only" class="help" hidden>Change one thing per cup. Tap the option you'll brew.</p>
         <div id="options" class="options"></div>
@@ -96,7 +97,7 @@
       <section class="card map-card" aria-labelledby="map-h">
         <div class="card-head"><h2 id="map-h">Extraction map</h2></div>
         <div id="chart-host" class="neatline">
-          <svg id="chart" tabindex="0" role="application"
+          <svg id="chart" tabindex="0" role="group" aria-roledescription="interactive map"
                aria-label="Extraction map: grind size horizontally, water temperature vertically. Use the arrow keys to try other settings.">
             <g id="layer-static"></g><g id="layer-overlay"></g>
           </svg>
@@ -112,6 +113,7 @@
         </ul>
         <p class="map-note">Thin lines show estimated extraction yield in %, placed relative to how your cup tasted. They are not measured. The dashed lines are the edges of the balanced zone.</p>
         <p id="rule" class="map-note"></p>
+        <p id="map-status" class="visually-hidden" role="status"></p>
         <div id="explore-bar" class="plan-bar" hidden>
           <span id="explore-text"></span>
           <button id="explore-clear" type="button" class="ghost small">Back to the advice</button>

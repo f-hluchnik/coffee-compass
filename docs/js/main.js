@@ -182,8 +182,26 @@ function watchToast() {
   toastFor = session.undo;
   clearTimeout(toastTimer);
   if (!toastFor) return;
-  toastTimer = setTimeout(() => { if (session.undo === toastFor) { store.dismissUndo(); render(); } }, TOAST_MS);
+  const expire = () => {
+    if (session.undo !== toastFor) return;
+    if ($('toast').contains?.(document.activeElement)) { toastTimer = setTimeout(expire, TOAST_MS); toastTimer?.unref?.(); return; }   // someone is on Undo: wait
+    store.dismissUndo(); render();
+  };
+  toastTimer = setTimeout(expire, TOAST_MS);
   toastTimer?.unref?.();
+}
+
+/** Updates a live region only when the text really changes, so a screen reader is not told the same thing again. */
+const announced = {};
+function announce(id, text) {
+  if (announced[id] === text) return;
+  announced[id] = text;
+  $(id).textContent = text;
+}
+
+/** A rebuilt list loses keyboard focus: put it back on the same item. */
+function refocus(selector, within) {
+  within.querySelector?.(selector)?.focus();
 }
 
 function renderAdvice(a) {
@@ -194,6 +212,7 @@ function renderAdvice(a) {
   $('advice-notes').textContent = a ? a.notes.join(' ') : '';
   $('brew-next').hidden = !a?.options.length;
   const selected = store.chosen(a);
+  announce('advice-status', a ? `${a.headline}. ${a.why}${selected ? ` Selected: ${selected.title}.` : ''}` : '');
   box.replaceChildren(...(a?.options ?? []).map((option, i) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -203,7 +222,8 @@ function renderAdvice(a) {
     const effect = Math.abs(strength) >= 2 ? `<span class="fx">About ${Math.abs(strength)}% ${strength > 0 ? 'stronger' : 'weaker'}</span>` : '';
     button.innerHTML = `<span class="rank">${i ? 'Alternative' : 'Recommended'}</span><span class="choice-title">${option.title}</span>`
       + changes(brew, option.recipe).map((line) => `<span>${line}</span>`).join('') + effect;
-    button.addEventListener('click', () => { store.choose(option.id); render(); });
+    button.dataset.option = option.id;
+    button.addEventListener('click', () => { store.choose(option.id); render(); refocus(`[data-option="${option.id}"]`, box); });
     return button;
   }));
   $('one-only').hidden = (a?.options.length ?? 0) < 2;
@@ -223,12 +243,13 @@ function renderMap(a) {
   $('rule').textContent = `Same extraction, different grind: 1 °C hotter goes with about ${amount} coarser.`;
 
   $('explore-bar').hidden = !session.explore;
-  if (!session.explore) { $('explore-text').textContent = ''; return; }
+  if (!session.explore) { $('explore-text').textContent = ''; announce('map-status', ''); return; }
   const c = compensate(model, base, plan, { grindStep: units().step, limit: state.limit });
   const fixes = [c.grind !== null && `grind ${grindText(c.grind)}`, c.temp !== null && `water ${c.temp} °C`].filter(Boolean);
   const effect = Math.abs(c.dEy) < 0.25 ? 'about the same extraction' : `${signed(c.dEy)} points of extraction (${c.dEy > 0 ? 'toward bitter' : 'toward sour'})`;
   $('explore-text').textContent = `${grindText(plan.grind)} at ${plan.temp} °C: ${effect}.`
     + (Math.abs(c.dEy) >= 0.25 && fixes.length ? ` To cancel that, use ${fixes.join(' or ')}.` : '');
+  announce('map-status', $('explore-text').textContent);
 }
 
 function render() {
@@ -282,7 +303,11 @@ listen('recipe-del', 'click', () => store.remove());
 listen('recipe-share', 'click', () => { shareRecipe(); });
 listen('reset', 'click', () => store.resetRecipe());
 listen('notes', 'input', (e) => store.setNotes(e.target.value));
-listen('toast-undo', 'click', () => store.undo());
+listen('toast-undo', 'click', () => {
+  store.undo();
+  // the Undo button is about to disappear: keep keyboard focus somewhere sensible
+  queueMicrotask(() => $('recipe-cards').querySelector('[aria-pressed="true"]')?.focus());
+});
 listen('explore-clear', 'click', () => store.explore(null));
 
 // ── The map: drag the dot, tap, or use the arrow keys to explore ─────────
