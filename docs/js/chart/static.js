@@ -119,8 +119,10 @@ function axes(L, narrow, clickUm) {
   const text = (cls, x, y, anchor, content) => `<text class="${cls}" x="${fmt(x)}" y="${fmt(y)}" text-anchor="${anchor}" dominant-baseline="middle">${content}</text>`;
   let s = `<rect class="plot-frame" x="${fmt(xL)}" y="${fmt(top)}" width="${fmt(L.plotW)}" height="${fmt(L.plotH)}"/>`;
 
-  for (let g = G0; g <= G1; g += narrow ? 200 : 100) s += text('tick', L.x(g), bottom + 20, 'middle', g);
-  s += text('tick tick-unit', xL - (L.compact ? 9 : 20), bottom + 20, 'end', 'µm');
+  const um = clickUm ? 'tick tick-um' : 'tick';                    // with clicks shown, the micron row is the quiet one
+  // On a phone the first number would touch the unit label beside it, so it is left out there.
+  for (let g = G0; g <= G1; g += narrow ? 200 : 100) if (!(L.compact && g === G0)) s += text(um, L.x(g), bottom + 20, 'middle', g);
+  s += text(`${um} tick-unit`, xL - (L.compact ? 9 : 20), bottom + 20, 'end', 'µm');
   if (clickUm) {
     const every = narrow ? 10 : 5;
     for (let c = Math.ceil(G0 / clickUm / every) * every; c * clickUm <= G1; c += every) {

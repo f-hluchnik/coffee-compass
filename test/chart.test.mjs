@@ -79,3 +79,25 @@ test('a phone-sized map gives the plot more room and uses smaller marks and shor
   assert.ok(radius(small) < radius(big));
   assert.doesNotMatch(small, /as brewed/);
 });
+
+test('labels on the map never sit on top of each other, on a phone or a desktop', () => {
+  // The same width rule the overlay uses to keep labels apart (3.4 px per character).
+  const rects = (svg) => [...svg.matchAll(/<text class="map-tag [^"]*" x="([\d.]+)" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)]
+    .map(([, x, y, text]) => ({ text, l: x - text.length * 3.4, r: +x + text.length * 3.4, t: y - 9, b: +y + 3 }));
+  let checked = 0;
+  const clash = [];
+  for (const [w, h] of [[340, 255], [900, 620]]) {
+    for (const base of [R, { ...R, grind: 450, temp: 99 }, { ...R, grind: 1000, temp: 86 }]) {
+      for (let grind = 300; grind <= 1100; grind += 25) for (let temp = 85; temp <= 100; temp += 1) {
+        const tags = rects(buildOverlay(w, h, ctx({ base, plan: { ...base, grind, temp }, compensate: true, grindTag: (um) => `${Math.round(um / 30)} clicks` })));
+        checked++;
+        for (let i = 0; i < tags.length; i++) for (let j = i + 1; j < tags.length; j++) {
+          const a = tags[i], c = tags[j];
+          if (a.l < c.r && c.l < a.r && a.t < c.b && c.t < a.b) clash.push(`${w}px ${base.grind}/${base.temp} plan ${grind}/${temp}: "${a.text}" on "${c.text}"`);
+        }
+      }
+    }
+  }
+  assert.ok(checked > 1500);
+  assert.equal(clash.length, 0, `${clash.length} overlaps, e.g. ${clash.slice(0, 3).join('; ')}`);
+});

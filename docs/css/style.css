@@ -89,6 +89,7 @@ svg text { font: 12px var(--font); fill: var(--muted); }
 .tick, .axis-title { font-size: 11px; }
 .tick-click { fill: var(--accent-text); }
 .tick-unit { font-style: italic; }
+.tick-um { font-size: 10px; opacity: .75; }
 
 .iso-keep { fill: none; stroke: var(--text); stroke-width: 2.4; opacity: .85; stroke-linecap: round; }
 .map-tag { font-size: 11px; font-weight: 650; fill: var(--text); paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
@@ -265,6 +266,8 @@ button:disabled { opacity: .45; cursor: default; }
 .text-btn.danger { color: var(--c-over); margin-left: auto; margin-right: 0; padding: 4px 10px; }
 .text-btn.danger:hover:not(:disabled) { background: var(--z-over); }
 .text-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+.map-hint { margin: 0 0 8px; }
 
 /* Notes */
 .notes { margin-top: 12px; }
