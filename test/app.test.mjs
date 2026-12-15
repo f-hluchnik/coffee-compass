@@ -73,3 +73,29 @@ test('the map labels its extraction lines in percent', () => {
   assert.match($('layer-static').innerHTML, />18\.5%</);
   assert.match($('layer-static').innerHTML, />21\.5%</);
 });
+
+test('screen readers: no live region around the whole advice, a short status instead, and an honest map role', async () => {
+  const html = (await import('node:fs')).readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /<section class="card advice"[^>]*aria-live/);
+  assert.doesNotMatch(html, /role="application"/);
+  assert.match(html, /id="advice-status"[^>]*role="status"/);
+  assert.match(html, /id="map-status"[^>]*role="status"/);
+});
+
+test('the status line says what the advice is, once, and keyboard focus stays on the option picked', () => {
+  pick('taste', 'bitter').fire('click');
+  const said = $('advice-status').textContent;
+  assert.match(said, /Selected: /);
+  const second = options()[1];
+  if (second) {
+    second.fire('click');
+    assert.equal($('options').querySelector(`[data-option="${second.dataset.option}"]`).focused, true);
+    assert.notEqual($('advice-status').textContent, said);          // the selection changed, so it is said
+  }
+});
+
+test('arrow keys on the map are also said through the status line', () => {
+  $('chart').fire('keydown', { key: 'ArrowRight', preventDefault() {} });
+  assert.match($('map-status').textContent, /°C/);
+  assert.equal($('map-status').textContent, $('explore-text').textContent);
+});
