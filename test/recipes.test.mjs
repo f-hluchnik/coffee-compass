@@ -127,9 +127,20 @@ test('a shared link round-trips: recipe, water, taste and brew time', () => {
     feedback: { taste: 'bitter', degree: 'little', strength: 'ok', time: '4:10' }, notes: '' };
   const text = encodeShare(recipe);
   assert.match(text, /^[A-Za-z0-9_-]+$/);                      // URL-safe, nothing to escape
-  assert.ok(text.length <= 32, `short: ${text.length}`);
+  assert.ok(text.length <= 24, `short: ${text.length}`);
   assert.deepEqual(decodeShare(`#${text}`), recipe);
   assert.deepEqual(decodeShare(text), recipe);
+});
+
+test('a link without a name of your own is 10 characters', () => {
+  const brew = { grind: 510, temp: 93, ratio: 16.5, pours: 3, stir: 1, roast: 'light' };
+  const feedback = { taste: 'bitter', degree: 'little', strength: 'ok', time: '4:10' };
+  for (const name of ['Recipe 1', 'Recipe 12', 'Recipe 3 copy', 'Recipe 3 copy (2)']) {
+    const text = encodeShare({ name, brew, water: 300, feedback, notes: '' });
+    assert.equal(text.length, 10, name);
+    assert.equal(decodeShare(text).name, 'Shared recipe');             // an auto-made name is not worth sending
+  }
+  assert.equal(decodeShare(encodeShare({ name: 'Kenya', brew, water: 300, feedback, notes: '' })).name, 'Kenya');
 });
 
 test('every taste, degree, strength and roast survives the link', () => {
@@ -179,12 +190,15 @@ test('notes are validated like everything else', () => {
 });
 
 test('garbage after the # is not a recipe', () => {
-  for (const bad of ['AQ', 'AAAAAAAAAAAAAAAA', '!!!!', 'A'.repeat(40), 'AQKWXl0BLAEuAAAC' + 'A'.repeat(4) + '/']) {
+  for (const bad of ['gA', '!!!!', 'g'.repeat(40), 'gAAAAAAAAA/', 'AAAAAAAAAA', '_'.repeat(10), 'g'.repeat(10) + '=']) {
     const r = decodeShare(bad);
     assert.ok(r === null || (r.brew.grind >= 300 && r.brew.grind <= 1100), bad);
   }
-  assert.equal(decodeShare('AAAAAAAAAAAAAAAA'), null);          // unknown version
-  assert.equal(decodeShare(Buffer.from([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255]).toString('base64url')), null);   // name longer than the link
+  assert.equal(decodeShare('AAAAAAAAAA'), null);                // unknown version
+  const flagged = (first, rest) => Buffer.from([first, 0, 0, 0, 0, 0, 0, ...rest]).toString('base64url');
+  assert.equal(decodeShare(flagged(0b10100000, [255])), null);  // name longer than the link
+  assert.equal(decodeShare(flagged(0b10100000, [])), null);     // name promised, none sent
+  assert.equal(decodeShare(flagged(0b10000000, [65])), null);   // bytes left over with no flag for them
 });
 
 test('notes belong to their card: saved, copied by Duplicate, and not leaked to others', () => {

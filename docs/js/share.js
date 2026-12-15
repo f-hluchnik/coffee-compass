@@ -13,25 +13,25 @@ export const SHARED_NAME = 'Shared recipe';
 /*
  * A link is a short code, meant to be pasted into a message or a notes app, not read:
  *
- *   #AQKWXl0BLAEuAAACAQQBCg…
+ *   #kq3vTn_8aQ
  *
- * It is the recipe packed into bytes (12 bytes of numbers, then the name, then the notes if they
- * are included), written in URL-safe base64. A recipe without notes is about 30 characters.
- * Older links in the `g=510&t=93&…` form still open.
+ * The brew, water, taste and time are packed into 56 bits (7 bytes) and written in URL-safe
+ * base64, which is 10 characters. A name is added only when you gave the card one of your own, and
+ * notes only when you ticked the box. Nothing is looked up anywhere: the code is the recipe. (A
+ * shorter code than this would need a server that remembers recipes, and this app sends nothing
+ * anywhere.) Older links in the `g=510&t=93&…` form still open.
  *
- *   byte 0      version (1)
- *   bytes 1-2   grind in µm        byte 3  water temperature °C     byte 4  ratio × 2
- *   bytes 5-6   water in g
- *   byte 7      pours (4 bits) · stirring (2 bits) · roast (2 bits)
- *   byte 8      taste (3 bits) · degree (1 bit) · strength (2 bits)
- *   bytes 9-10  brew time in seconds (0 = none)
- *   byte 11     length of the name in bytes, then the name, then the notes up to the end
+ *   2 bits version (0b10) · 1 bit has-name · 1 bit has-notes
+ *   10 grind µm − 300 · 10 water g − 50 · 4 temp − 85 · 5 (ratio − 12) × 2 · 3 pours − 1 · 2 stirring · 2 roast
+ *   3 taste · 1 degree · 2 strength · 10 brew time in seconds
+ *   then, if flagged: 1 byte name length + the name, then the notes up to the end (UTF-8)
  */
-const VERSION = 1;
+const VERSION = 0b10;
 const ROASTS = ['light', 'medium', 'dark'];
 const TASTES = [null, 'sour', 'bitter', 'good', 'both'];
 const STRENGTHS = ['ok', 'weak', 'strong'];
-const HEADER = 12;
+const FIELDS = 56;                                 // bits of numbers
+const AUTO_NAME = /^Recipe \d+( copy( \(\d+\))?)?$/;      // names the app made up are not worth sending
 
 const bytesToText = (b) => new TextDecoder().decode(b);
 const toBase64Url = (bytes) => {
@@ -44,26 +44,52 @@ const fromBase64Url = (text) => {
   try { return Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)); } catch { return null; }
 };
 
+/** Writes and reads fields of a given number of bits, most significant bit first. */
+function bitsWriter() {
+  const bits = [];
+  return {
+    put(value, size) { for (let i = size - 1; i >= 0; i--) bits.push((Math.max(0, value) >> i) & 1); },
+    bytes() {
+      const out = new Uint8Array(bits.length / 8);
+      bits.forEach((bit, i) => { out[i >> 3] |= bit << (7 - (i & 7)); });
+      return out;
+    },
+  };
+}
+function bitsReader(bytes) {
+  let at = 0;
+  return { get(size) { let v = 0; for (let i = 0; i < size; i++, at++) v = (v << 1) | ((bytes[at >> 3] >> (7 - (at & 7))) & 1); return v; } };
+}
+
+const upTo = (v, max) => Math.min(max, Math.max(0, Math.round(v)));
+
 /** `withNotes` adds the card's notes. */
 export function encodeShare({ name, brew, water, feedback, notes = '' }, { withNotes = false } = {}) {
   const enc = new TextEncoder();
-  const nameBytes = enc.encode(sanitizeName(name, '')).slice(0, 255);
+  const own = sanitizeName(name, '');
+  const nameBytes = own && !AUTO_NAME.test(own) ? enc.encode(own).slice(0, 255) : new Uint8Array(0);
   const noteBytes = withNotes ? enc.encode(sanitizeNotes(notes)) : new Uint8Array(0);
-  const time = Math.max(0, Math.min(65535, parseSeconds(feedback.time)));
-  const out = new Uint8Array(HEADER + nameBytes.length + noteBytes.length);
-  const u16 = (at, v) => { out[at] = v >> 8; out[at + 1] = v & 255; };
-  out[0] = VERSION;
-  u16(1, Math.round(brew.grind));
-  out[3] = brew.temp;
-  out[4] = Math.round(brew.ratio * 2);
-  u16(5, water);
-  out[7] = (brew.pours << 4) | (brew.stir << 2) | Math.max(0, ROASTS.indexOf(brew.roast));
-  out[8] = (Math.max(0, TASTES.indexOf(feedback.taste)) << 5) | ((feedback.degree === 'very' ? 1 : 0) << 4)
-    | (Math.max(0, STRENGTHS.indexOf(feedback.strength)) << 2);
-  u16(9, time);
-  out[11] = nameBytes.length;
-  out.set(nameBytes, HEADER);
-  out.set(noteBytes, HEADER + nameBytes.length);
+  const w = bitsWriter();
+  w.put(VERSION, 2);
+  w.put(nameBytes.length ? 1 : 0, 1);
+  w.put(noteBytes.length ? 1 : 0, 1);
+  w.put(upTo(brew.grind - 300, 1023), 10);
+  w.put(upTo(water - 50, 1023), 10);
+  w.put(upTo(brew.temp - 85, 15), 4);
+  w.put(upTo((brew.ratio - 12) * 2, 31), 5);
+  w.put(upTo(brew.pours - 1, 7), 3);
+  w.put(upTo(brew.stir, 3), 2);
+  w.put(Math.max(0, ROASTS.indexOf(brew.roast)), 2);
+  w.put(Math.max(0, TASTES.indexOf(feedback.taste)), 3);
+  w.put(feedback.degree === 'very' ? 1 : 0, 1);
+  w.put(Math.max(0, STRENGTHS.indexOf(feedback.strength)), 2);
+  w.put(upTo(parseSeconds(feedback.time), 1023), 10);
+  const head = w.bytes();
+  const out = new Uint8Array(head.length + (nameBytes.length ? 1 + nameBytes.length : 0) + noteBytes.length);
+  out.set(head);
+  let at = head.length;
+  if (nameBytes.length) { out[at++] = nameBytes.length; out.set(nameBytes, at); at += nameBytes.length; }
+  out.set(noteBytes, at);
   return toBase64Url(out);
 }
 
@@ -74,23 +100,32 @@ function parseSeconds(t) {
 
 function decodePacked(raw) {
   const b = fromBase64Url(raw);
-  if (!b || b.length < HEADER || b[0] !== VERSION) return null;
-  const u16 = (at) => (b[at] << 8) | b[at + 1];
-  const nameEnd = HEADER + b[11];
-  if (nameEnd > b.length) return null;
-  const taste = TASTES[b[8] >> 5];
-  const seconds = u16(9);
+  const head = FIELDS / 8;
+  if (!b || b.length < head) return null;
+  const r = bitsReader(b);
+  if (r.get(2) !== VERSION) return null;
+  const hasName = r.get(1), hasNotes = r.get(1);
+  const grind = r.get(10) + 300, water = r.get(10) + 50, temp = r.get(4) + 85, ratio = r.get(5) / 2 + 12;
+  const pours = r.get(3) + 1, stir = r.get(2), roast = ROASTS[r.get(2)];
+  const taste = TASTES[r.get(3)], very = r.get(1), strength = STRENGTHS[r.get(2)], seconds = r.get(10);
+  let at = head;
+  let name = '';
+  if (hasName) {
+    const length = b[at++];
+    if (!length || at + length > b.length) return null;
+    name = bytesToText(b.slice(at, at + length));
+    at += length;
+  }
+  if (!hasNotes && at !== b.length) return null;
   return {
-    name: sanitizeName(bytesToText(b.slice(HEADER, nameEnd)), SHARED_NAME),
-    brew: sanitizeRecipe({
-      grind: u16(1), temp: b[3], ratio: b[4] / 2, pours: b[7] >> 4, stir: (b[7] >> 2) & 3, roast: ROASTS[b[7] & 3],
-    }),
-    water: sanitizeWater(u16(5)),
+    name: sanitizeName(name, SHARED_NAME),
+    brew: sanitizeRecipe({ grind, temp, ratio, pours, stir, roast }),
+    water: sanitizeWater(water),
     feedback: sanitizeFeedback({
-      taste: taste ?? null, degree: (b[8] >> 4) & 1 ? 'very' : 'little', strength: STRENGTHS[(b[8] >> 2) & 3],
+      taste: taste ?? null, degree: very ? 'very' : 'little', strength,
       time: seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : '',
     }),
-    notes: sanitizeNotes(bytesToText(b.slice(nameEnd))),
+    notes: hasNotes ? sanitizeNotes(bytesToText(b.slice(at))) : '',
   };
 }
 
