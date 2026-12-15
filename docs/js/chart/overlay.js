@@ -32,12 +32,28 @@ export function buildOverlay(w, h, { model, base, plan, preview = null, grindTag
   // Labels can run into each other: try a few heights and take the first free one.
   const taken = [];
   const block = (x, y, rx, ry = rx) => taken.push([x - rx, y - ry, x + rx, y + ry]);
-  const free = (x, y, half) => !taken.some(([l, t, r, b]) => x + half > l && x - half < r && y + 3 > t && y - 9 < b);
+  // How much a label at (x, y) would cover of what is already there (0 = free).
+  const overlap = (x, y, half) => taken.reduce((sum, [l, t, r, b]) => {
+    const w = Math.min(x + half, r) - Math.max(x - half, l), v = Math.min(y + 3, b) - Math.max(y - 9, t);
+    return w > 0 && v > 0 ? sum + w * v : sum;
+  }, 0);
   const label = (text, x, y, cls, shifts = [0, 14, -14, 28, -28, 42, -42]) => {
     const half = halfWidth(text);
-    const at = shifts.map((d) => clampY(y + d)).find((v) => free(x, v, half)) ?? y;
-    taken.push([x - half, at - 9, x + half, at + 3]);
-    return tag(text, x, at, cls);
+    // Try the heights first, then slide sideways and try them again; keep the first free spot.
+    // If nothing is free, take the spot with the least overlap rather than the first one.
+    let best = { x, y: clampY(y), cost: Infinity };
+    for (const dx of [0, half * 1.4 + 8, -(half * 1.4 + 8), half * 2.8 + 16, -(half * 2.8 + 16)]) {
+      const cx = clampX(x + dx, half);
+      for (const d of shifts) {
+        const cy = clampY(y + d);
+        const cost = overlap(cx, cy, half);
+        if (cost < best.cost) best = { x: cx, y: cy, cost };
+        if (cost === 0) break;
+      }
+      if (best.cost === 0) break;
+    }
+    taken.push([best.x - half, best.y - 9, best.x + half, best.y + 3]);
+    return tag(text, best.x, best.y, cls);
   };
   block(bx, by, 8);
   block(px, py, 8);
@@ -78,7 +94,7 @@ export function buildOverlay(w, h, { model, base, plan, preview = null, grindTag
 
   // The current brew and the plan.
   s += `<circle class="base-ring" cx="${fmt(bx)}" cy="${fmt(by)}" r="${R.base}"><title>What you brewed</title></circle>`
-    + label('brewed', bx, clampY(by + 24), 'base-tag', [0, -38, 14, -52]);
+    + label('brewed', bx, clampY(by + 24), 'base-tag', [0, -38, 14, -52, 28, -66, 42]);
   s += `<circle class="plan-halo" cx="${fmt(px)}" cy="${fmt(py)}" r="${R.halo}"/>`
     + `<circle class="plan-dot" cx="${fmt(px)}" cy="${fmt(py)}" r="${R.plan}"><title>Next cup</title></circle>`;
   if (Math.abs(k - 1) > 0.005) {
