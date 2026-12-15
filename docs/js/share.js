@@ -11,21 +11,24 @@ import { sanitizeRecipe, sanitizeFeedback, sanitizeWater, sanitizeName, sanitize
 export const SHARED_NAME = 'Shared recipe';
 
 /*
- * A link is a short code, meant to be pasted into a message or a notes app, not read:
+ * A link is a short code, meant to be pasted into a message or a notes app:
  *
- *   #kebola-tuminu-radesa
+ *   #kebola-tuminu-radesa             a recipe
+ *   #Kenya-AA-kebola-tuminu-radesa    the same, with a name
  *
- * The brew, water, taste and time are packed into 56 bits (7 bytes), followed by the name if you gave
- * the card one of your own, and written as pronounceable syllables (16 consonants x 5 vowels, 80 per
- * syllable), in groups of three. Letters only, case does not matter, hyphens are optional. Notes, if
- * you ticked the box, follow after a "." in URL-safe base64. Nothing is looked up anywhere: the code
- * is the recipe. (A shorter code would need a server that remembers recipes, and this app sends
- * nothing anywhere.) Older links in the `g=510&t=93&…` form still open.
+ * The brew, water, taste and time are packed into 56 bits (7 bytes) and written as nine
+ * pronounceable syllables (16 consonants x 5 vowels, 80 per syllable), in groups of three. The name
+ * is not encoded at all: it is written in front, as words joined by hyphens (so punctuation and
+ * double spaces do not survive, and the other person gets "Kenya AA"; letters with accents are
+ * kept as they are, a browser percent-encodes them in the address bar and we decode them). The code is always the last
+ * nine syllables. Letters only, case in the code does not matter, hyphens in the code are optional.
+ * Notes, if you ticked the box, follow after a "." in URL-safe base64. Nothing is looked up
+ * anywhere: the code is the recipe. (A shorter code would need a server that remembers recipes, and
+ * this app sends nothing anywhere.) Older links in the `g=510&t=93&…` form still open.
  *
- *   2 bits version (0b10) · 1 bit has-name · 1 bit has-notes
+ *   2 bits version (0b10) · 1 bit reserved (0) · 1 bit has-notes
  *   10 grind µm − 300 · 10 water g − 50 · 4 temp − 85 · 5 (ratio − 12) × 2 · 3 pours − 1 · 2 stirring · 2 roast
  *   3 taste · 1 degree · 2 strength · 10 brew time in seconds
- *   then, if flagged: the name (UTF-8) up to the end of the syllables; the notes (UTF-8) after the "."
  */
 const VERSION = 0b10;
 const ROASTS = ['light', 'medium', 'dark'];
@@ -35,6 +38,8 @@ const FIELDS = 56;                                 // bits of numbers
 const CONSONANTS = 'bdfghjklmnprstvz';
 const VOWELS = 'aeiou';
 const MIN_SYLLABLES = 9;                           // 80^9 > 2^56
+const SYLLABLE = '[bdfghjklmnprstvz][aeiou]';
+const CODE_AT_END = new RegExp(`(?:^|-)((?:${SYLLABLE}-?){9})$`, 'i');   // the code is always the last nine syllables
 const AUTO_NAME = /^Recipe \d+( copy( \(\d+\))?)?$/;      // names the app made up are not worth sending
 
 const bytesToText = (b) => new TextDecoder().decode(b);
@@ -92,11 +97,11 @@ const upTo = (v, max) => Math.min(max, Math.max(0, Math.round(v)));
 export function encodeShare({ name, brew, water, feedback, notes = '' }, { withNotes = false } = {}) {
   const enc = new TextEncoder();
   const own = sanitizeName(name, '');
-  const nameBytes = own && !AUTO_NAME.test(own) ? enc.encode(own).slice(0, 255) : new Uint8Array(0);
+  const slug = own && !AUTO_NAME.test(own) ? own.split(/[^\p{L}\p{N}]+/u).filter(Boolean).join('-') : '';
   const noteBytes = withNotes ? enc.encode(sanitizeNotes(notes)) : new Uint8Array(0);
   const w = bitsWriter();
   w.put(VERSION, 2);
-  w.put(nameBytes.length ? 1 : 0, 1);
+  w.put(0, 1);                                   // reserved
   w.put(noteBytes.length ? 1 : 0, 1);
   w.put(upTo(brew.grind - 300, 1023), 10);
   w.put(upTo(water - 50, 1023), 10);
@@ -110,10 +115,7 @@ export function encodeShare({ name, brew, water, feedback, notes = '' }, { withN
   w.put(Math.max(0, STRENGTHS.indexOf(feedback.strength)), 2);
   w.put(upTo(parseSeconds(feedback.time), 1023), 10);
   const head = w.bytes();
-  const packed = new Uint8Array(head.length + nameBytes.length);
-  packed.set(head);
-  packed.set(nameBytes, head.length);
-  return toSyllables(packed) + (noteBytes.length ? `.${toBase64Url(noteBytes)}` : '');
+  return (slug ? `${slug}-` : '') + toSyllables(head) + (noteBytes.length ? `.${toBase64Url(noteBytes)}` : '');
 }
 
 function parseSeconds(t) {
@@ -123,19 +125,24 @@ function parseSeconds(t) {
 
 function decodePacked(raw) {
   const dot = raw.indexOf('.');
-  const b = fromSyllables(dot < 0 ? raw : raw.slice(0, dot));
+  const front = dot < 0 ? raw : raw.slice(0, dot);
+  const found = CODE_AT_END.exec(front);
+  if (!found) return null;
+  const slug = front.slice(0, found.index);
+  const b = fromSyllables(found[1]);
   const noteBytes = dot < 0 ? new Uint8Array(0) : fromBase64Url(raw.slice(dot + 1));
   const head = FIELDS / 8;
-  if (!b || !noteBytes || b.length < head) return null;
+  if (!b || !noteBytes || b.length !== head) return null;
   const r = bitsReader(b);
   if (r.get(2) !== VERSION) return null;
-  const hasName = r.get(1), hasNotes = r.get(1);
+  const reserved = r.get(1), hasNotes = r.get(1);
+  if (reserved) return null;
   const grind = r.get(10) + 300, water = r.get(10) + 50, temp = r.get(4) + 85, ratio = r.get(5) / 2 + 12;
   const pours = r.get(3) + 1, stir = r.get(2), roast = ROASTS[r.get(2)];
   const taste = TASTES[r.get(3)], very = r.get(1), strength = STRENGTHS[r.get(2)], seconds = r.get(10);
-  if (hasName !== (b.length > head ? 1 : 0)) return null;           // the flag and the bytes must agree
   if (hasNotes !== (noteBytes.length ? 1 : 0)) return null;
-  const name = bytesToText(b.slice(head));
+  let name = '';
+  try { name = decodeURIComponent(slug).replace(/-+/g, ' ').trim(); } catch { /* a damaged name is just left out */ }
   return {
     name: sanitizeName(name, SHARED_NAME),
     brew: sanitizeRecipe({ grind, temp, ratio, pours, stir, roast }),
@@ -168,5 +175,5 @@ function decodeLegacy(raw) {
 export function decodeShare(input) {
   const raw = String(input ?? '').replace(/^#/, '');
   if (!raw) return null;
-  return raw.includes('=') ? decodeLegacy(raw) : decodePacked(raw);
+  return raw.includes('=') ? decodeLegacy(raw) : decodePacked(raw.trim().replace(/\s+/g, '-'));
 }

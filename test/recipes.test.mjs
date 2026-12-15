@@ -126,8 +126,8 @@ test('a shared link round-trips: recipe, water, taste and brew time', () => {
   const recipe = { name: 'Kenya AA', brew: { grind: 510, temp: 93, ratio: 16.5, pours: 3, stir: 1, roast: 'light' }, water: 300,
     feedback: { taste: 'bitter', degree: 'little', strength: 'ok', time: '4:10' }, notes: '' };
   const text = encodeShare(recipe);
-  assert.match(text, /^([bdfghjklmnprstvz][aeiou]){3}(-([bdfghjklmnprstvz][aeiou]){1,3})+$/);   // letters and hyphens only: nothing to escape
-  assert.ok(text.length <= 60, `short: ${text.length}`);
+  assert.match(text, /^Kenya-AA-([bdfghjklmnprstvz][aeiou]){3}(-([bdfghjklmnprstvz][aeiou]){3}){2}$/);   // the name in plain words, then the code
+  assert.equal(text.length, 'Kenya-AA-'.length + 20);
   assert.deepEqual(decodeShare(`#${text}`), recipe);
   assert.deepEqual(decodeShare(text), recipe);
 });
@@ -227,11 +227,10 @@ test('garbage after the # is not a recipe', () => {
   };
   assert.equal(decodeShare(code([0, 0, 0, 0, 0, 0, 0])), null);                      // unknown version
   assert.ok(decodeShare(code([0b10000000, 0, 0, 0, 0, 0, 0])));                       // the plain case
-  assert.equal(decodeShare(code([0b10100000, 0, 0, 0, 0, 0, 0])), null);              // name promised, none sent
-  assert.equal(decodeShare(code([0b10000000, 0, 0, 0, 0, 0, 0, 65])), null);          // bytes left over with no flag for them
+  assert.equal(decodeShare(code([0b10100000, 0, 0, 0, 0, 0, 0])), null);              // the reserved bit is set
+  assert.equal(decodeShare(code([0b10000000, 0, 0, 0, 0, 0, 0, 65])), null);          // too many bytes
   assert.equal(decodeShare(code([0b10000000, 0, 0, 0, 0, 0, 0], '.QQ')), null);       // notes sent with no flag for them
   assert.equal(decodeShare(code([0b10010000, 0, 0, 0, 0, 0, 0])), null);              // notes promised, none sent
-  assert.equal(decodeShare(code([0b10100000, 0, 0, 0, 0, 0, 0, 75]) ).name, 'K');     // a one-letter name
   assert.equal(decodeShare(code([0b10000000, 0, 0, 0, 0, 0])), null);                 // too short
 });
 
@@ -320,11 +319,22 @@ test('many cards survive a reload (the cap is only a guard against corrupt data)
   assert.equal(S.state.recipes.length, 61);
 });
 
-test('a named recipe is one code of syllables, whatever the name', () => {
+test('the name is written in front in plain words; punctuation and spacing are not kept', () => {
   const brew = { ...START }, base = { brew, water: 300, feedback: noFeedback(), notes: '' };
-  for (const name of ['K', 'Kenya AA', 'Ethiopia Guji natural, 2nd try', 'Čaj a káva ☕', 'x'.repeat(40)]) {
+  const cases = [['K', 'K'], ['Kenya AA', 'Kenya AA'], ['Ethiopia Guji natural, 2nd try', 'Ethiopia Guji natural 2nd try'],
+    ['Čaj a káva ☕', 'Čaj a káva'], ['x'.repeat(40), 'x'.repeat(40)], ['  too   many   spaces ', 'too many spaces'], ['Bebe', 'Bebe'],
+    ['bebe bebe bebe', 'bebe bebe bebe']];                                  // a name that looks like syllables is still a name
+  for (const [name, back] of cases) {
     const text = encodeShare({ ...base, name });
-    assert.match(text, /^[a-z-]+$/, name);
-    assert.equal(decodeShare(text).name, name);
+    assert.match(text, /^[^.~=&?\s]+$/u, name);                           // one piece, nothing to escape in a message
+    const got = decodeShare(text);
+    assert.equal(got.name, back, name);
+    assert.deepEqual(got.brew, brew);
   }
+  assert.equal(decodeShare(encodeShare({ ...base, name: '?!' })).name, 'Shared recipe');   // nothing left of the name
+  assert.equal(decodeShare(`#${encodeShare({ ...base, name: 'Kenya AA' })}`).name, 'Kenya AA');
+  const czech = encodeShare({ ...base, name: 'Brazílie Čerrado' });
+  assert.match(czech, /^Brazílie-Čerrado-/);                                  // readable when pasted into a notes app
+  assert.equal(decodeShare(czech).name, 'Brazílie Čerrado');
+  assert.equal(decodeShare(`#${encodeURI(czech)}`).name, 'Brazílie Čerrado');   // and when the browser has percent-encoded it
 });
