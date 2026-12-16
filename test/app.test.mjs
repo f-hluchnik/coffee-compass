@@ -15,7 +15,7 @@ test('advice follows the controls on screen, with nothing to save first', () => 
   assert.equal(options().length, 0);
   $('grind').fire('input', { target: { value: '30' } });
   pick('taste', 'bitter').fire('click');
-  assert.match(options()[0].innerHTML, /30 clicks → 3\d clicks/);
+  assert.match(options()[0].allText, /30 clicks → 3\d clicks/);
 });
 
 test('"I\'ll brew this next" adopts the recipe and forgets the old taste; Undo restores', () => {

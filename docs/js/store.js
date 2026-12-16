@@ -147,7 +147,17 @@ export function rename(name) {
 }
 
 /** A recipe that came in through a link becomes a new card; the user's own cards are not touched. */
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
 export function importShared({ name, brew, water, feedback, notes = '' }) {
+  // The same link opened twice (or your own link back): go to the card you already have.
+  const known = state.recipes.find((r) => same(r.brew, brew) && r.water === water && same(r.feedback, feedback) && r.notes === notes);
+  if (known) {
+    remember('You already have this recipe, so it was opened.');
+    state.active = known.id;
+    reset();
+    return;
+  }
   remember('Opened a shared recipe as a new card.');
   open(newRecipe(unique(name), { brew, water, feedback, notes }));
 }
@@ -206,6 +216,11 @@ export function load(storage = defaultStorage()) {
   }
 }
 
+/** True when the recipes were written; false when the browser would not take them (private mode, full, blocked). */
 export function save(storage = defaultStorage()) {
-  try { storage?.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* private mode */ }
+  try {
+    if (!storage) return false;
+    storage.setItem(STORAGE_KEY, JSON.stringify(state));
+    return true;
+  } catch { return false; }
 }

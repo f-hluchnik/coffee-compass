@@ -44,18 +44,18 @@ function fillTrack(input) {
 const clicks = (n) => `${n} ${Math.abs(n) === 1 ? 'click' : 'clicks'}`;
 const grindText = (um) => (units().inClicks ? clicks(Math.round(units().clicks(um))) : `${Math.round(um)} µm`);
 
-/** The lines of one option: only what differs from what was brewed. */
+/** What differs between what was brewed and an option, as `{ label, change, note }` lines (plain text, no markup). */
 function changes(brew, to) {
   const lines = [];
-  if (to.ratio !== brew.ratio) lines.push(`Coffee <b>${dose(brew.ratio).toFixed(1)} → ${dose(to.ratio).toFixed(1)} g</b> (water stays ${cur().water} g)`);
+  if (to.ratio !== brew.ratio) lines.push({ label: 'Coffee', change: `${dose(brew.ratio).toFixed(1)} → ${dose(to.ratio).toFixed(1)} g`, note: `water stays ${cur().water} g` });
   if (to.grind !== brew.grind) {
     const d = units().inClicks ? Math.round((to.grind - brew.grind) / state.clickUm) : Math.round(to.grind - brew.grind);
     const size = units().inClicks ? clicks(Math.abs(d)) : `${Math.abs(d)} µm`;
-    lines.push(`Grind <b>${grindText(brew.grind)} → ${grindText(to.grind)}</b> (${size} ${d > 0 ? 'coarser' : 'finer'})`);
+    lines.push({ label: 'Grind', change: `${grindText(brew.grind)} → ${grindText(to.grind)}`, note: `${size} ${d > 0 ? 'coarser' : 'finer'}` });
   }
-  if (to.temp !== brew.temp) lines.push(`Water <b>${brew.temp} → ${to.temp} °C</b>`);
-  if (to.stir !== brew.stir) lines.push(`Stirring <b>${STIR_LEVELS[brew.stir].name} → ${STIR_LEVELS[to.stir].name}</b>`);
-  if (to.pours !== brew.pours) lines.push(`Pours <b>${brew.pours} → ${to.pours}</b>`);
+  if (to.temp !== brew.temp) lines.push({ label: 'Water', change: `${brew.temp} → ${to.temp} °C` });
+  if (to.stir !== brew.stir) lines.push({ label: 'Stirring', change: `${STIR_LEVELS[brew.stir].name} → ${STIR_LEVELS[to.stir].name}` });
+  if (to.pours !== brew.pours) lines.push({ label: 'Pours', change: `${brew.pours} → ${to.pours}` });
   return lines;
 }
 
@@ -214,15 +214,12 @@ function renderAdvice(a) {
   const selected = store.chosen(a);
   announce('advice-status', a ? `${a.headline}. ${a.why}${selected ? ` Selected: ${selected.title}.` : ''}` : '');
   box.replaceChildren(...(a?.options ?? []).map((option, i) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'choice';
-    button.setAttribute('aria-pressed', String(option === selected || option.id === selected.id));
     const strength = Math.round((option.strengthRel - 1) * 100);
-    const effect = Math.abs(strength) >= 2 ? `<span class="fx">About ${Math.abs(strength)}% ${strength > 0 ? 'stronger' : 'weaker'}</span>` : '';
-    button.innerHTML = `<span class="rank">${i ? 'Alternative' : 'Recommended'}</span><span class="choice-title">${option.title}</span>`
-      + changes(brew, option.recipe).map((line) => `<span>${line}</span>`).join('') + effect;
-    button.dataset.option = option.id;
+    const button = h('button', { className: 'choice', type: 'button', aria: { pressed: option.id === selected?.id }, dataset: { option: option.id } },
+      h('span', { className: 'rank', text: i ? 'Alternative' : 'Recommended' }),
+      h('span', { className: 'choice-title', text: option.title }),
+      ...changes(brew, option.recipe).map((line) => h('span', {}, `${line.label} `, h('b', { text: line.change }), line.note ? ` (${line.note})` : '')),
+      ...(Math.abs(strength) >= 2 ? [h('span', { className: 'fx', text: `About ${Math.abs(strength)}% ${strength > 0 ? 'stronger' : 'weaker'}` })] : []));
     button.addEventListener('click', () => { store.choose(option.id); render(); refocus(`[data-option="${option.id}"]`, box); });
     return button;
   }));
@@ -258,7 +255,7 @@ function render() {
   const a = store.advice();
   renderAdvice(a);
   renderMap(a);
-  store.save();
+  $('save-warning').hidden = store.save();
 }
 
 // ── Input ────────────────────────────────────────────────────────────────
@@ -294,7 +291,7 @@ for (const id of ['tf', 'gf', 'limit']) listen(id, 'input', (e) => store.setSett
 listen('clickum', 'input', (e) => store.setSetting('clickUm', value(e)));
 listen('brew-next', 'click', () => {
   const option = store.chosen(store.advice());
-  const plain = option ? changes(store.shownBrew(), option.recipe).map((l) => l.replace(/<[^>]+>/g, '').replace(/ \(.*\)$/, '')) : [];
+  const plain = option ? changes(store.shownBrew(), option.recipe).map((l) => `${l.label} ${l.change}`) : [];
   store.brewNext(plain.length ? `Next cup: ${plain.join(', ')}.` : undefined);
 });
 listen('recipe-new', 'click', () => store.addRecipe());
