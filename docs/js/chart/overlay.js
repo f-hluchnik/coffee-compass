@@ -10,13 +10,7 @@ import { G0, G1, T0, T1, layout, contourPath, clampGrind, fmt, tag } from './geo
 
 const microns = (um) => `${Math.round(um / 10) * 10} µm`;
 
-function arrowHead(x, y, angle, size = 9) {
-  const a1 = angle + Math.PI * 0.85, a2 = angle - Math.PI * 0.85;
-  const point = (a) => `${fmt(x + size * Math.cos(a))},${fmt(y + size * Math.sin(a))}`;
-  return `M${fmt(x)},${fmt(y)}L${point(a1)}L${point(a2)}Z`;
-}
-
-export function buildOverlay(w, h, { model, base, plan, preview = null, grindTag = microns, compensate = true, limit = 0 }) {
+export function buildOverlay(w, h, { model, base, plan, grindTag = microns, compensate = true, limit = 0 }) {
   const L = layout(w, h);
   const [xL, xR, top, bottom] = [L.x(G0), L.x(G1), L.y(T1), L.y(T0)];
   const clampX = (x, half) => Math.min(xR - half - 2, Math.max(xL + half + 2, x));
@@ -59,8 +53,8 @@ export function buildOverlay(w, h, { model, base, plan, preview = null, grindTag
   block(px, py, 8);
   // Smaller marks on a small map, so they do not hide the field underneath.
   const R = L.compact
-    ? { comp: 4, preview: 5, base: 7, halo: 11, plan: 5 }
-    : { comp: 5, preview: 7, base: 9, halo: 15, plan: 7 };
+    ? { comp: 4, base: 7, halo: 11, plan: 5 }
+    : { comp: 5, base: 9, halo: 15, plan: 7 };
 
   // Same extraction as the current brew.
   s += `<g clip-path="url(#plot-clip)"><path class="iso-keep" d="${contourPath(L, model, base, eyBase)}"/></g>`;
@@ -82,14 +76,6 @@ export function buildOverlay(w, h, { model, base, plan, preview = null, grindTag
         + `<circle class="comp-dot" cx="${fmt(px)}" cy="${fmt(ty)}" r="${R.comp}"/>`
         + label(text, clampX(px + 34, halfWidth(text)), clampY(ty + (ty < py ? -10 : 18)), 'comp-tag');
     }
-  }
-
-  // Preview of a hovered option.
-  if (preview) {
-    const [qx, qy] = [L.x(clampGrind(preview.grind * model.shift(base, preview))), L.y(preview.temp)];
-    s += `<path class="preview" d="M${fmt(bx)},${fmt(by)}L${fmt(qx)},${fmt(qy)}"/>`
-      + `<path class="preview-head" d="${arrowHead(qx, qy, Math.atan2(qy - by, qx - bx))}"/>`
-      + `<circle class="preview-dot" cx="${fmt(qx)}" cy="${fmt(qy)}" r="${R.preview}"/>`;
   }
 
   // The current brew and the plan.

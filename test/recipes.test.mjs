@@ -42,7 +42,7 @@ test('duplicate copies the recipe and its feedback under a new, unique name', ()
   fresh();
   S.setBrew({ grind: 600 }); S.setFeedback({ taste: 'sour' });
   S.duplicate(); S.duplicate();
-  assert.deepEqual(S.state.recipes.map((r) => r.name), ['Recipe 1', 'Recipe 1 copy', 'Recipe 1 copy (2)']);
+  assert.deepEqual(S.state.recipes.map((r) => r.name), ['Recipe 1', 'Recipe 1 (copy)', 'Recipe 1 (copy) (2)']);
   assert.equal(S.cur().brew.grind, 600);
   S.setBrew({ grind: 700 });
   assert.equal(S.state.recipes[0].brew.grind, 600);          // a copy, not the same object
@@ -135,7 +135,7 @@ test('a shared link round-trips: recipe, water, taste and brew time', () => {
 test('a link without a name of your own is 20 characters, like kebola-tuminu-radesa', () => {
   const brew = { grind: 510, temp: 93, ratio: 16.5, pours: 3, stir: 1, roast: 'light' };
   const feedback = { taste: 'bitter', degree: 'little', strength: 'ok', time: '4:10' };
-  for (const name of ['Recipe 1', 'Recipe 12', 'Recipe 3 copy', 'Recipe 3 copy (2)']) {
+  for (const name of ['Recipe 1', 'Recipe 12', 'Recipe 3 copy', 'Recipe 3 (copy)', 'Recipe 3 (copy) (2)']) {
     const text = encodeShare({ name, brew, water: 300, feedback, notes: '' });
     assert.match(text, /^[a-z]{6}-[a-z]{6}-[a-z]{6}$/, name);
     assert.equal(decodeShare(text).name, 'Shared recipe');             // an auto-made name is not worth sending

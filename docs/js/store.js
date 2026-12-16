@@ -32,8 +32,8 @@ export const session = { choice: null, explore: null, undo: null, undoText: '' }
 export const cur = () => state.recipes.find((r) => r.id === state.active) ?? state.recipes[0];
 export const units = () => grindUnits(state);
 export const dose = (ratio = cur().brew.ratio) => cur().water / ratio;
-export const window_ = () => timeWindow(parseTime(state.target), cur().water);
-export const status = () => timeStatus(parseTime(cur().feedback.time), window_());
+export const timeRange = () => timeWindow(parseTime(state.target), cur().water);
+export const status = () => timeStatus(parseTime(cur().feedback.time), timeRange());
 
 /** The map is anchored so that the tasted brew sits where its taste says. */
 export function currentModel() {
@@ -62,7 +62,11 @@ const forget = () => { session.undo = null; };
 export function setBrew(patch) { Object.assign(cur().brew, patch); reset(); forget(); }
 export function setFeedback(patch) { Object.assign(cur().feedback, patch); reset(); forget(); }
 export function setWater(grams) { if (Number.isFinite(grams)) cur().water = clamp(Math.round(grams), WATER_RANGE); reset(); forget(); }
-export function setSetting(key, value) { state[key] = value; reset(); forget(); }
+const SETTINGS = ['grindUnit', 'clickUm', 'tf', 'gf', 'limit', 'target'];
+export function setSetting(key, value) {
+  if (!SETTINGS.includes(key)) return;               // only the settings the app has
+  state[key] = value; reset(); forget();
+}
 export function choose(id) { session.choice = id; session.explore = null; }
 export function explore(patch) { session.explore = patch && { ...(session.explore ?? chosen()?.recipe ?? shownBrew()), ...patch }; }
 
@@ -111,8 +115,8 @@ export function addRecipe() { open(newRecipe(nextName())); forget(); }
 
 export function duplicate() {
   const from = cur();
-  const base = from.name.replace(/ copy( \(\d+\))?$/, '');             // a copy of a copy is another copy of the original
-  open(newRecipe(unique(sanitizeName(`${base} copy`, 'Copy')), {
+  const base = from.name.replace(/ (\(copy\)|copy)( \(\d+\))?$/, '');   // a copy of a copy is another copy of the original
+  open(newRecipe(unique(sanitizeName(`${base} (copy)`, 'Copy')), {
     brew: { ...from.brew }, water: from.water, feedback: { ...from.feedback }, notes: from.notes,
   }));
   forget();
