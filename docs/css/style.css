@@ -267,6 +267,7 @@ button:disabled { opacity: .45; cursor: default; }
 .text-btn.danger:hover:not(:disabled) { background: var(--z-over); }
 .text-btn:disabled { opacity: .45; cursor: not-allowed; }
 
+.warn { color: var(--c-over); font-weight: 600; }
 .map-hint { margin: 0 0 8px; }
 
 /* Notes */

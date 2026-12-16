@@ -35,3 +35,10 @@ test('the page loads nothing from other servers', () => {
   for (const ref of references) assert.doesNotMatch(ref, /^(https?:)?\/\//, `external reference: ${ref}`);
   for (const [name, code] of scripts) assert.doesNotMatch(code, /from 'https?:|import\('https?:/, `${name} imports from outside`);
 });
+
+test('HTML is never built from strings in the app code (only the chart builds SVG from numbers)', () => {
+  for (const [name, code] of scripts) {
+    if (name === 'js/chart/index.js') continue;           // draws SVG strings made of numbers and fixed words
+    assert.doesNotMatch(code, /\.(innerHTML|outerHTML)\s*=|insertAdjacentHTML|document\.write/, `${name} builds markup from a string`);
+  }
+});

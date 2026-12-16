@@ -22,12 +22,14 @@ export class El {
   focus() { this.focused = true; globalThis.document.activeElement = this; } scrollIntoView() { this.scrolled = true; } setPointerCapture() {}
   getBoundingClientRect() { return { width: 900, height: 620, left: 0, top: 0 }; }
   querySelector(sel) { return (this._q ||= {})[sel] ||= new El(sel); }
+  /** All the text inside, like `textContent` in a browser. */
+  get allText() { return this.textContent + this._kids.map((k) => (typeof k === 'string' ? k : k.allText)).join(''); }
   get title() { return this._title ?? ''; }
   set title(v) { this._title = v; }
 }
 
 /** Připraví globální DOM a spustí aplikaci. `seed` = objekt uložený v localStorage před startem. */
-export async function loadApp(seed = null, { hash = '', share = null } = {}) {
+export async function loadApp(seed = null, { hash = '', share = null, storage = 'ok' } = {}) {
   const els = {}; const dataEls = {};
   globalThis.document = {
     getElementById: (id) => {
@@ -46,8 +48,14 @@ export async function loadApp(seed = null, { hash = '', share = null } = {}) {
   };
   const store = new Map();
   if (seed) store.set('kompas-v6', JSON.stringify(seed));
-  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
-  globalThis.window = { matchMedia: () => ({ matches: false, addEventListener() {} }) };
+  // storage: 'ok', 'full' (writing throws, like a full or blocked store) or 'none' (the browser has no localStorage)
+  globalThis.localStorage = storage === 'none' ? undefined : {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => { if (storage === 'full') throw new Error('QuotaExceededError'); store.set(k, v); },
+  };
+  const windowListeners = {};
+  globalThis.window = { matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener: (t, f) => { (windowListeners[t] ||= []).push(f); } };
+  const fireWindow = (t) => (windowListeners[t] || []).forEach((f) => f({}));
   globalThis.matchMedia = window.matchMedia;
   const copied = [];
   const nav = { clipboard: { writeText: async (text) => { copied.push(text); } } };
@@ -59,5 +67,5 @@ export async function loadApp(seed = null, { hash = '', share = null } = {}) {
   await import('../docs/js/main.js');
   const $ = (id) => (id === 'layer-static' || id === 'layer-overlay' ? els.chart.querySelector('#' + id) : els[id]);
   const pick = (key, value) => document.querySelectorAll(`[data-${key}]`).find((b) => b.dataset[key] === value);
-  return { $, store, pick, copied };
+  return { $, store, pick, copied, fireWindow };
 }
