@@ -1,5 +1,5 @@
-// Sdílené falešné DOM pro testy aplikace. Záměrně přísné: children se chovají jako HTMLCollection
-// (jen length a indexy), takže kód, který by v prohlížeči spadl, spadne i tady.
+// A shared fake DOM for the app tests. Deliberately strict: `children` behaves like an HTMLCollection
+// (only `length` and indexes), so code that would fail in a browser fails here too.
 import fs from 'node:fs';
 const HTML = fs.readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8');
 
@@ -28,7 +28,7 @@ export class El {
   set title(v) { this._title = v; }
 }
 
-/** Připraví globální DOM a spustí aplikaci. `seed` = objekt uložený v localStorage před startem. */
+/** Sets up the global DOM and starts the app. `seed` = the object stored in localStorage before the start. */
 export async function loadApp(seed = null, { hash = '', share = null, storage = 'ok' } = {}) {
   const els = {}; const dataEls = {};
   globalThis.document = {

@@ -67,7 +67,7 @@ let editingId = null;                               // the card whose name is be
 function renderRecipes() {
   const active = cur();
   const key = JSON.stringify([active.id, editingId, units().inClicks, state.clickUm, state.recipes.map((r) => [r.id, r.name, summary(r)])]);
-  if (key !== cardsKey) {                           // rebuilding on every slider tick would drop keyboard focus
+  if (key !== cardsKey) {                           // the cards show a summary of each recipe, so they follow it; focus is put back after a click
     cardsKey = key;
     $('recipe-cards').replaceChildren(...state.recipes.map((r) => {
       if (r.id === editingId) return nameEditor(r);
@@ -153,7 +153,7 @@ function renderControls() {
 
   const seconds = parseTime(feedback.time);
   if (document.activeElement !== $('time') || !timeText) $('time').value = timeText || (seconds === null ? '' : formatTime(seconds));
-  const [lo, hi] = store.window_();
+  const [lo, hi] = store.timeRange();
   const status = store.status();
   const range = `${formatTime(lo)}–${formatTime(hi)}`;
   $('time-help').textContent = timeText ? 'Could not read that. Type minutes and seconds, like 3:15 or 315.' : status === 'unknown' ? `From first pour to last drip. Usual for a V60 with ${cur().water} g: ${range}.`
@@ -208,7 +208,7 @@ function renderAdvice(a) {
   const box = $('options');
   const brew = store.shownBrew();
   $('advice-title').textContent = a ? a.headline : 'Your next cup';
-  $('advice-why').textContent = a ? a.why : 'Say how it tasted to see your next step.';
+  $('advice-why').textContent = a ? a.why : 'Pick how it tasted, and your next step shows up here.';
   $('advice-notes').textContent = a ? a.notes.join(' ') : '';
   $('brew-next').hidden = !a?.options.length;
   const selected = store.chosen(a);

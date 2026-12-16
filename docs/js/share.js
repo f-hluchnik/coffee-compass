@@ -40,7 +40,7 @@ const VOWELS = 'aeiou';
 const MIN_SYLLABLES = 9;                           // 80^9 > 2^56
 const SYLLABLE = '[bdfghjklmnprstvz][aeiou]';
 const CODE_AT_END = new RegExp(`(?:^|-)((?:${SYLLABLE}-?){9})$`, 'i');   // the code is always the last nine syllables
-const AUTO_NAME = /^Recipe \d+( copy( \(\d+\))?)?$/;      // names the app made up are not worth sending
+const AUTO_NAME = /^Recipe \d+( (\(copy\)|copy)( \(\d+\))?)?$/;      // names the app made up are not worth sending
 
 const bytesToText = (b) => new TextDecoder().decode(b);
 const toBase64Url = (bytes) => {

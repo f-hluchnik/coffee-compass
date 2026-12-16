@@ -18,7 +18,7 @@
     window.addEventListener('error', function (e) {
       var b = document.getElementById('crash');
       b.hidden = false;
-      b.textContent = 'Something broke: ' + (e.message || 'unknown error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '') + '. Reload the page; if it keeps happening, send this message to the developer.';
+      b.textContent = 'Something went wrong. Reload the page. If it happens again, tell the developer: ' + (e.message || 'unknown error') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '') + '.';
     });
   </script>
 

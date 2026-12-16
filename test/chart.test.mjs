@@ -6,7 +6,7 @@ import { createModel, DEFAULT_RECIPE } from '../docs/js/model.js';
 const bad = /NaN|Infinity|undefined/;
 const R = { ...DEFAULT_RECIPE };
 const M = createModel();
-const ctx = (extra = {}) => ({ model: M, base: R, plan: R, limit: 410, preview: null, detail: false, clickUm: 30, grindTag: (um) => `${Math.round(um / 30)} clicks`, shift: 1, ...extra });
+const ctx = (extra = {}) => ({ model: M, base: R, plan: R, limit: 410, detail: false, clickUm: 30, grindTag: (um) => `${Math.round(um / 30)} clicks`, shift: 1, ...extra });
 const cx = (svg, cls) => Number(new RegExp(`class="${cls}" cx="([\\d.]+)"`).exec(svg)[1]);
 
 test('no NaN/Infinity/undefined across many states', () => {
@@ -17,7 +17,7 @@ test('no NaN/Infinity/undefined across many states', () => {
           const base = { ...R, roast, ratio, pours, stir };
           assert.doesNotMatch(buildStatic(w, h, ctx({ base, detail: true })), bad);
           for (const [grind, temp] of [[300, 85], [300, 100], [410, 93], [620, 93], [1100, 85], [1100, 100], [850, 99.5]]) {
-            assert.doesNotMatch(buildOverlay(w, h, ctx({ base, plan: { ...base, grind, temp, stir: 3 }, preview: { ...base, grind: 700, temp: 91 } })), bad);
+            assert.doesNotMatch(buildOverlay(w, h, ctx({ base, plan: { ...base, grind, temp, stir: 3 } })), bad);
           }
         }
 });
